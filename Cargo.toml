@@ -1,0 +1,46 @@
+[package]
+name = "area51"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+default-run = "area51"
+description = "Native isolated execution qualification for AREA51"
+
+[dependencies]
+getrandom = "=0.4.3"
+libc = "=0.2.191"
+socket2 = "=0.6.5"
+serde_json = "=1.0.154"
+sha2 = { version = "=0.11.3", default-features = false }
+
+[target.'cfg(any(all(target_os = "linux", target_env = "gnu"), target_os = "macos"))'.dependencies]
+libloading = "=0.9.1"
+crossterm = { version = "=0.29.0", default-features = false, features = ["events", "bracketed-paste"] }
+ratatui = { version = "=0.30.2", default-features = false, features = ["crossterm", "layout-cache", "unstable-rendered-line-info"] }
+unicode-width = "=0.2.2"
+rusqlite = { version = "=0.43.0", default-features = false, features = ["backup", "bundled", "serialize"] }
+tempfile = "=3.27.0"
+ureq = { version = "=3.5.2", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "=0.23.46", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+serde = { version = "=1.0.229", features = ["derive"] }
+aws-lc-rs = { version = "=1.19.0", default-features = false, features = ["ring-io"] }
+base64 = "=0.23.1"
+form_urlencoded = "=1.2.2"
+httparse = "=1.10.1"
+pulldown-cmark = { version = "=0.13.6", default-features = false, features = ["html"] }
+jsonwebtoken = { version = "=12.0.0", default-features = false, features = ["aws_lc_rs"] }
+subtle = "=2.6.1"
+zeroize = { version = "=1.9.2", features = ["serde"] }
+uuid = { version = "=1.29.3", default-features = false }
+rcgen = { version = "=0.14.10", default-features = false, features = ["aws_lc_rs", "zeroize"] }
+
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+secret-service = { version = "=6.0.0", features = ["crypto-rust"] }
+zbus = { version = "=6.6.0", default-features = false }
+zruntime = { version = "=0.2.4", features = ["helper"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = { version = "=3.7.0", default-features = false }
+
+[dev-dependencies]
+proptest = { version = "=1.12.0", default-features = false, features = ["std"] }

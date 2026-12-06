@@ -1,0 +1,1 @@
+Fix exactly one constant in the supplied source. Replace the upper clamp bound 99 with 100. Return only the complete Rust file as one line and preserve all other text and spacing.

@@ -1,0 +1,2630 @@
+.TH AREA51 1 "December 2026" "AREA51" "User Commands"
+.SH NAME
+area51 \- review, run, and audit compartmented coding assignments
+.SH SYNOPSIS
+.B area51
+.RI [ command " [" arguments ... ]]
+.br
+.B area51 \-\-help
+.br
+.B area51 \-\-version
+.br
+.B area51 init
+.RI [ state ]
+.br
+.B area51 director console
+.RI [ state ]
+.br
+.B area51 doctor
+.RB [ \-\-managed
+.RI [ native | codex | assembly ]]
+.SH DESCRIPTION
+AREA51 is a local Director application for commissioning isolated agents.
+A Program groups related work. Cells are compartments within a Program.
+An Assignment grants exact resources to a worker. A Commission can start
+a separately scoped child worker. The Archive holds revisioned knowledge.
+Clearance records an exact approved disclosure. The Assembly Facility
+checks explicitly selected artifacts. The Operations Log records the
+resulting decisions, executions, and receipts.
+.PP
+Use the installed Linux package for managed work. On Linux, each
+managed worker uses a separate libkrun microVM and KVM. Access decisions
+bind the selected Director, Assignment, exact revisions, execution
+profile, and any approved inference recipient. Check the current
+qualification before using a profile with real project data.
+.PP
+A terminal invocation without arguments opens the Director console
+using the default Director state. In a noninteractive invocation without
+arguments, AREA51 prints its entry information. Use
+.B \-\-help
+for an invocation summary.
+.PP
+.B \-\-version
+(also
+.BR \-V )
+prints the AREA51 version and the source fingerprint when it was recorded
+at build time. It does not create Director state. Older releases may not
+support this option. Use signed release metadata to authenticate the
+binary rather than relying on its printed fingerprint alone.
+.SH LINUX INSTALLATION
+Use the installer from the reviewed source, a trusted AREA51 verifier,
+and the publisher public key obtained through your trust channel.
+Choose a new install prefix below a private directory you own.
+Keep Director state separate from the installation and source checkout.
+For a new synthetic install, obtain the publisher's signed initial
+release receipt and the reviewed source SHA\-256.
+.PP
+Set the shell variables below to the reviewed archive, intended prefix,
+trusted verifier, public key, release receipt, signature, and source
+digest. The verifier path must be absolute.
+.EX
+bash ops/package-synthetic.sh install-signed "$archive" "$prefix" \e
+  "$verifier" "$publisher" "$receipt" "$signature" "$source_sha"
+"$prefix/area51" doctor
+"$prefix/area51" doctor --managed native
+.EE
+.PP
+The archive handoff for an installed smoke can describe the later
+release reached during upgrade testing. Use its signed receipt for
+evidence review and obtain an initial release receipt for installation.
+A history-bound successor requires its exact active predecessor.
+.PP
+When building from a reviewed checkout on Linux x86\-64, install Git,
+curl, Clang, the system linker, and static C development files. KVM
+access is required for actual guest runs. Build and check the native
+bundle with:
+.EX
+\&./build.sh
+\&./target/area51-bundle/area51 doctor
+.EE
+.PP
+Add
+.B \-\-assembly\-compiler
+for the pinned guest compiler,
+.B \-\-codex\-contractor
+for the pinned Codex runtime, and
+.B \-\-package
+for an ordinary synthetic archive. The archive and its initial build
+metadata appear in
+.IR target/packages/ .
+Use
+.B \-\-package\-protected
+or
+.B \-\-package\-all
+only to produce the reviewed package formats described under package
+tools. Protected execution requires its own deployment review and
+current authorization.
+.SS Read this manual
+From the checkout, run:
+.EX
+man -l ./docs/man/man1/area51.1
+.EE
+.PP
+For a packaged installation, use its own manual:
+.EX
+man -M /path/to/install/share/man area51
+.EE
+.PP
+For ordinary
+.B man area51
+lookup in your account, install the page in your personal manual tree:
+.EX
+install -Dm644 docs/man/man1/area51.1 "$HOME/.local/share/man/man1/area51.1"
+man -M "$HOME/.local/share/man" area51
+.EE
+.PP
+If your man configuration already searches the personal manual tree,
+.B man area51
+opens it directly.
+.SH FIRST SYNTHETIC RUN
+This walkthrough uses one built-in percentage clamp Assignment and
+synthetic inference. It needs an ordinary installed package, a KVM host
+that passes managed diagnostics, and a private state directory. The
+command examples assume that
+.B area51
+resolves to the intended installed executable.
+.IP "1." 4
+Create a fresh private working directory. Initialize state in a new
+child directory. When saving the example between sessions, keep the
+work path and Director state together.
+.EX
+umask 077
+work=$(mktemp -d)
+state="$work/state"
+area51 doctor --managed native
+area51 init "$state"
+area51 director status "$state"
+.EE
+.IP "2." 4
+Create a Program and its first Cell.
+.EX
+area51 program create "$state" 'Synthetic monitor'
+area51 cell create "$state" 'Synthetic monitor' Input
+area51 program list "$state"
+.EE
+.IP "3." 4
+Save a JSON Assignment draft. The Assignment ID belongs to the
+reviewed task. The execution ID issued later belongs to one attempt.
+.EX
+cat > "$work/clamp.json" <<'JSON'
+{
+  "assignment": 700,
+  "program": "Synthetic monitor",
+  "cell": "Input",
+  "file": "clamp.rs",
+  "revision": 42,
+  "brief": "Produce the synthetic percentage clamp fixture."
+}
+JSON
+area51 assign preview "$state" "$work/clamp.json" > "$work/clamp.review"
+cat "$work/clamp.review"
+.EE
+.IP "4." 4
+Read the exact preview. Check the Program, Cell, brief, output revision,
+execution profile, approved inputs, and inference destination.
+Approve those exact bytes only after review.
+.EX
+area51 assign approve "$state" "$work/clamp.json" "$work/clamp.review"
+area51 commission "$state" 700
+.EE
+.IP "5." 4
+Set
+.I execution
+to the execution ID printed by
+.BR commission .
+Inspect the terminal state, exact log and recorded artifact summary.
+.EX
+area51 status "$state" "$execution"
+area51 log "$state" --execution "$execution"
+area51 poc artifacts "$state"
+.EE
+.IP "6." 4
+Open the interactive Director console for the same state. Use
+.B /help
+to discover commands and
+.B /quit
+to leave.
+.EX
+area51 director console "$state"
+.EE
+.PP
+Use
+.B area51 stop "$state" "$execution"
+from a second terminal to request stop. Check status again for
+.B stopped
+after teardown. Use the recorded original state path across sessions.
+For a synthetic repository with existing files, follow the repository
+source and Assignment workflow below. A live recipient has a separate,
+exact enrollment and approval process.
+.SH "DIRECTOR STATE"
+.TP
+.B "area51 init [STATE]"
+Initialize a synthetic Director identity, or open and migrate an existing
+supported ledger for that identity.  Without STATE the directory is
+.IR $HOME/.area51 .
+The default requires an absolute HOME.  Use a dedicated owner-only
+directory with mode 0700 outside the installation and repository checkout.
+Its parent must already exist.  Use the same local user and state path
+on subsequent runs.
+.TP
+.B "area51 director status [STATE]"
+Show the verified Director identity, local UID, state path and synthetic
+status.  This command does not initialize a missing identity.
+.TP
+.B "area51 director console [--plain] [STATE]"
+Open the Director console with terminal input and output.  Running
+.B area51
+with no arguments in an interactive terminal opens the default console.
+Use the explicit command for a custom state directory.
+.PP
+Keep drafts, exact reviews and other private exports in an owner-only
+directory.  Set the shell's file creation mask before redirecting a
+review.  Inspect the exact review before approval.  Changed material or
+a changed approval context requires a fresh preview.
+.EX
+umask 077
+state="$HOME/.area51-demo"
+area51 init "$state"
+area51 director status "$state"
+area51 director console "$state"
+.EE
+.SH "DIRECTOR CONSOLE"
+The full-screen HUD shows the transcript above the composer. The welcome
+screen shows the alien in compact viewports. An artwork area of at
+least 96 by 22 cells enables random selection between two logos.
+Click either one to play its animation.
+The HUD restores the last selected assistant route when
+its credential or CLI account still matches. It starts in a fresh chat
+until the Director explicitly resumes one. Ctrl+C and /quit keep the selection.
+Use /ai off to forget it. The composer shows when text will be sent
+to the selected model. Enter
+sends, Alt+Enter inserts a line break, Tab completes a slash command,
+Up and Down recall sent chat messages. Down past the newest message
+restores an unsent draft. The mouse wheel, Page Up, and Page Down scroll
+the transcript. Scrolling up holds your place while a reply streams.
+Sending a new message returns to the latest output. F1 toggles the field guide.
+Paste is editable and is not submitted automatically. Use
+Ctrl+C or /quit to exit after the current operation finishes.
+Set NO_COLOR for monochrome rendering or pass --plain for the
+line-oriented console.
+.PP
+An activity indicator distinguishes waiting, receiving thinking, and
+streaming a reply. Click a thinking header to expand or collapse it.
+F2 toggles the selected section and F3 selects an earlier one. Thinking is displayed
+only if the provider streams it. It is not saved or sent back in chat
+history.
+.PP
+The console accepts the following slash commands.  A console can track
+one live commissioning job.  It rechecks the Director identity when
+reading, approving, launching or stopping a run.
+.TP
+.B "/ai [local MODEL [127.0.0.1:PORT] | openai MODEL | anthropic MODEL | openrouter AUTHOR/MODEL | clear | off]"
+Select an interactive assistant or, without an argument, display its
+status and check for signed-in Codex and Claude Code clients on PATH.
+Local uses an OpenAI-compatible server on numeric loopback,
+defaulting to port 11434. Hosted providers read the corresponding
+OPENAI_API_KEY, ANTHROPIC_API_KEY or OPENROUTER_API_KEY from the process
+environment, not a Codex or Claude Code subscription login.
+Selecting a route, clearing, disconnecting or closing the console
+detaches the active chat without deleting saved chats or provider copies.
+.TP
+.B "/new"
+Start a fresh chat without changing the AI route or deleting previous
+chats. When the route can be bound to a stable account, submitted
+messages are saved to the private Director state before being sent to
+the model. If the reply does not finish, the message remains in the
+transcript without a complete reply. It is not sent again automatically.
+.TP
+.B "/resume [ID]"
+Browse recent local Director chats using the HUD picker or resume a
+specific listed ID. Resuming requires the original route and account
+and uses that chat's saved system prompt. It does not itself send a
+model request.
+.TP
+.B "/prompt [show|export FILE|edit FILE|reset|confirm CODE|cancel]"
+View the effective system prompt. Export writes the editable portion
+to a new file. Edit reads the proposed text from a file and displays an
+exact preview. Reset previews the built-in prompt. Confirm applies
+the displayed change and starts a fresh chat. Cancel discards the
+preview. The public command reference is appended by AREA51.
+.TP
+.B "/ai use codex | /ai use claude"
+Select a detected CLI login and keep chatting in the Director console.
+The official CLI runs headlessly. AREA51 supplies bounded chat history
+and a public slash-command reference, without Director command results
+or authority to execute Director operations. This is not a protected
+worker. Unsupported client capabilities or denied sign-ins fail without
+switching accounts.
+.TP
+.B "/ai thinking on | /ai thinking off"
+Request thinking for a supported model or restore the provider default
+for this route and console. Unsupported models may reject the request.
+Claude Code uses its own thinking settings. F2 controls display independently
+of the provider request.
+.TP
+.B "/ask TEXT"
+Send a prompt to the selected assistant. Ordinary input without a
+leading slash is also chat when a model is selected. Replies stream
+as text. The assistant cannot read files, execute commands or approve
+actions. Other console commands and their results are never attached.
+.TP
+.B "/ai-paste"
+In the HUD, paste directly into the composer. In the plain console use
+/ai-paste, then type /end on its own line to send or /cancel to discard.
+Review what you share and do not include Director-only data
+or secrets. OpenRouter may forward chat to upstream providers.
+.TP
+.B "/ai-save FILE"
+Save the most recent complete reply to a new file. The console does not
+overwrite an existing file or execute the reply.
+.TP
+.B "/programs"
+List Programs, Cells and Assignment placements.
+.TP
+.B "/program-resources PROGRAM"
+Show one Program's worker, memory and inference accounting.
+.TP
+.B "/mission PROGRAM"
+Display the latest private mission note for the Program.
+.TP
+.B "/status"
+Show the current assistant route, execution mode, and privacy details
+in a private inline card. Click its header to expand or collapse it.
+F4 toggles the latest card. The line-oriented console prints the details
+directly. The status card is never part of model context or saved chat.
+.TP
+.B "/status EXECUTION"
+Inspect one managed execution and its lifecycle phase.
+.TP
+.B "/assembly CLAMP_EXEC INVERT_EXEC SEVERITY_EXEC"
+Review the exact three-component Assembly manifest in that input order.
+.TP
+.B "/integrate"
+Run the Assembly manifest just approved in this console.
+.TP
+.B "/assembly-result [RUN]"
+Read one exact recorded Assembly result, manifest and any bounded
+compiler diagnostic.  Without RUN use this console's most recent Assembly.
+.TP
+.B "/assembly-feedback DRAFT"
+Review a bounded Assembly feedback release draft.
+.TP
+.B "/account-status PROFILE DIRECTORY"
+Read one profile's local inference account status from DIRECTORY.
+This command opens no provider connection.
+.TP
+.B "/log [EXECUTION]"
+Read the Operations Log, optionally filtered to one exact execution.
+.TP
+.B "/assign DRAFT"
+Review the synthetic Assignment draft file.
+.TP
+.B "/clearance DRAFT"
+Review the source execution, recipient, payload, purpose and expiry of
+a synthetic Clearance draft.
+.TP
+.B "/clearance-request ID"
+Read one recorded worker information request.
+.TP
+.B "/archive-proposal ID"
+Review one proposal, its exact base and its provenance.
+Acceptance records a new Archive revision when the proposal is eligible.
+.TP
+.B "/approve CODE"
+Approve the currently displayed review using its one-use code.
+A new preview replaces the pending confirmation and an approval attempt
+consumes it.  Reread the preview if the code is wrong or the draft changed.
+.TP
+.B "/commission ID"
+Start the Assignment just approved in this console.  The prompt returns
+while the managed supervisor runs.  The console launch permission is
+consumed on the attempt.  The durable approval can also be used from
+the CLI subject to its own launch checks.
+.TP
+.B "/job"
+Inspect this console's latest launch.  Use the reported execution ID
+with
+.B /status
+and
+.BR /log .
+.TP
+.B "/stop EXECUTION"
+Request a stop for an active execution.  Wait for terminal status before
+treating the worker as finished.
+.TP
+.B /help
+Show the console command list.
+.TP
+.B /quit
+Close the console.  End of input also closes it.  An accepted Commission
+continues under its supervisor and can be inspected or stopped from
+another Director console or CLI invocation.
+.PP
+Use a trusted terminal for private mission notes, exact reviews and
+disclosure output.  Terminal scrollback may retain those bytes.
+.SH "PROGRAMS AND CELLS"
+.TP
+.B "area51 program create STATE NAME"
+Create a synthetic Program in the state ledger.
+.TP
+.B "area51 program list STATE"
+List the catalog, including empty Programs and existing placements.
+.TP
+.B "area51 cell create STATE PROGRAM NAME"
+Create a new Cell in an existing Program.  Names are case-sensitive
+and must be unique in their scope.  Use up to 64 ASCII characters.
+Begin with a letter or digit.  Letters, digits, spaces, hyphens,
+underscores and periods are accepted, with no trailing space.
+.PP
+Quote names containing spaces in the shell.
+.EX
+area51 program create "$state" "Synthetic monitor"
+area51 cell create "$state" "Synthetic monitor" "Input"
+area51 cell create "$state" "Synthetic monitor" "Output"
+area51 program list "$state"
+.EE
+.TP
+.B "area51 program resources STATE PROGRAM"
+Show the selected Program's worker reservations, configured guest RAM,
+and recorded inference usage and limits.
+.TP
+.B "area51 program browse-resources STATE PROGRAM"
+Open a local authenticated browser for the selected Program.  It
+offers resource accounting and
+.BR "Review a checkpoint" .
+Use the checkpoint's exact source execution ID, review the stored
+bytes and destination, and approve if appropriate.  Restoration is a
+subsequent terminal command.
+.TP
+.B "area51 program worker-limit STATE PROGRAM [MAXIMUM]"
+Display or set the concurrent managed worker reservation limit for
+the Program.  It applies across Cells, including Commission children
+and managed Assembly runs.
+.TP
+.B "area51 program memory-limit STATE PROGRAM [MAXIMUM-MIB]"
+Display or set the limit for reserved guest MiB.  A standard profile
+reserves 128 MiB and an expanded profile reserves 768 MiB.  Host VMM
+overhead is accounted for separately.  Lower limits affect future
+launches.  Verified abandoned reservations can be reconciled with
+.BR "area51 recover STATE" .
+.TP
+.B "area51 program inference-request-limit STATE PROGRAM [MAXIMUM]"
+Display or set a ceiling on the Program's lifetime durable request
+reservations.  Completed, interrupted and unconfirmed reservations
+remain charged.  A zero limit denies new requests.
+.TP
+.B "area51 program inference-token-limit STATE PROGRAM [MAXIMUM-TOKENS]"
+Display or set the local token admission ceiling, including confirmed
+usage and unconfirmed holds.  An unconfirmed request retains its
+hold.  The provider may report more usage than the held allowance.
+AREA51 records reported usage and can withhold output on excess.
+.TP
+.B "area51 program inference-cost-rate STATE PROGRAM ACCOUNT MODEL ENDPOINT REVISION INPUT OUTPUT"
+Record a Director-defined rate for the exact reviewed account, model
+and endpoint.  INPUT and OUTPUT are micro-USD per million tokens.
+Use a new rate revision when changing the policy.
+.TP
+.B "area51 program inference-cost-limit STATE PROGRAM [ESTIMATED-MICRO-USD]"
+Display or set the Program's estimated-cost admission ceiling.
+Reservations use the rate revision bound at dispatch and unconfirmed
+requests keep their holds.  Configure matching rates before requesting
+inference under a cost limit.  This estimate is independent of
+provider billing.
+.SH "PRIVATE MISSION NOTES"
+.TP
+.B "area51 mission record STATE PROGRAM BASE-REVISION"
+Read the note on standard input and record a new private revision
+against BASE-REVISION.  Start at base 0 and use the current revision
+for an edit.  A stale base requires a fresh read before retrying.
+.TP
+.B "area51 mission show STATE PROGRAM [REVISION]"
+Read the latest note or an exact revision.  Terminal display escapes
+controls and non-ASCII characters while preserving line breaks.
+Redirection preserves the exact note bytes.
+.EX
+area51 mission record "$state" "Synthetic monitor" 0 < note.md
+area51 mission show "$state" "Synthetic monitor" 1
+.EE
+.PP
+Mission notes stay Director-only and are separate from Archive pages,
+Assignment approval and inference.
+.SH "ARCHIVE AND KNOWLEDGE"
+.TP
+.B "area51 archive publish STATE DRAFT"
+Publish one immutable Markdown revision with the exact Program and
+Cell selected in DRAFT.  Set \fBdirector_only\fP to true for a
+Director-only revision.
+.EX
+{
+  "page": 90,
+  "revision": 1,
+  "program": "Synthetic monitor",
+  "cell": "Input",
+  "director_only": false,
+  "title": "Clamp contract",
+  "markdown": "Use the reviewed synthetic range."
+}
+.EE
+.PP
+For an eligible worker read, add
+\fB"archive": {"page": 90, "revision": 1}\fP
+to a new Assignment draft.  Review the exact title and Markdown before
+approval.  The ordinary synthetic route grants one same-Cell revision.
+Director-only and cross-Cell restricted revisions are ineligible.
+Publication of a later revision leaves an existing grant pinned to the
+original reviewed revision.  Use a new Assignment ID to change its grant.
+An eligible worker can search the reviewed title with a bounded
+case-insensitive ASCII substring.
+.TP
+.B "area51 archive disclosures STATE EXECUTION"
+Inspect the exact acknowledged Archive Markdown and search payloads
+for one execution.
+.TP
+.B "area51 archive review STATE PROPOSAL"
+Print the exact review for a recorded worker proposal.
+.TP
+.B "area51 archive accept STATE PROPOSAL REVIEWED-FILE"
+Accept an eligible proposal after exact review.  The new revision
+retains the proposal's restrictions.  A changed review, stale base,
+revoked producer or prior acceptance denies a new acceptance.
+.PP
+A worker needs a separate \fBarchive_proposal\fP grant alongside the
+exact Archive revision grant to propose changes.  The proposal becomes
+reviewable after the producing execution commits its artifact.
+.EX
+area51 archive review "$state" "$proposal" > proposal.review
+area51 archive accept "$state" "$proposal" proposal.review
+.EE
+.TP
+.B "area51 source publish STATE DRAFT"
+Publish one reviewed UTF-8 starter source for an existing Program and
+Cell.  Use the \fBprogram\fP, \fBcell\fP, \fBfile\fP, \fBrevision\fP
+and \fBcontents\fP draft fields.  A synthetic Assignment can select the
+exact file and revision with \fBsource_input\fP.
+.TP
+.B "area51 source publish-named STATE DRAFT"
+Publish one immutable named source revision.  Use the same draft
+fields and a canonical lowercase name.  An eligible Assignment
+\fBsource_bundle\fP can select up to four exact named revisions at
+4 KiB per file and 8 KiB total.
+.TP
+.B "area51 source disclosure STATE EXECUTION"
+Inspect exact source grants and the acknowledged per-file receipts of
+one managed run.
+.TP
+.B "area51 checkpoint handoff STATE SOURCE-EXECUTION"
+Publish a selectable immutable named source from an eligible sealed
+checkpoint.  The command prints the file selector and revision.  The
+checkpoint must fit its original Cell.  A new Assignment requires
+an exact grant and, where applicable, a separately reviewed hosted
+inference recipient.  Source provenance survives the handoff.
+.SH "CROSS-CELL CLEARANCE"
+Choose a completed, unrevoked managed source execution and a reviewed
+recipient Assignment in another Cell of the same Program.  The
+Director reviews the exact artifact, recipient, payload, purpose
+and expiry before the broker can attempt the release.
+.TP
+.B "area51 clearance request STATE REQUEST-ID"
+Read the worker's recorded reason, minimum useful answer and producing
+execution.  A request grants no access.  The synthetic test command
+.B "area51 poc information-request STATE ASSIGNMENT"
+exercises the supported request fixture.  Bind the request ID in the
+Clearance draft when the Assignment has one.
+.TP
+.B "area51 clearance preview STATE DRAFT"
+Print the exact proposed review.  The JSON draft names
+\fBsource_execution\fP, \fBrecipient_assignment\fP, \fBpayload\fP,
+\fBpurpose\fP, \fBexpires_at\fP and optional \fBinformation_request\fP.
+Use a Unix expiry in the next 600 seconds.
+.TP
+.B "area51 clearance approve STATE DRAFT REVIEWED-FILE"
+Record approval of the exact current review.  Reapproving identical
+bytes returns the existing approval.  A materially changed review
+can require a freshly approved recipient Assignment.
+.TP
+.B "area51 clearance browse STATE DRAFT"
+Stage the exact draft in the authenticated local browser.  Choose
+\fBClearance review\fP and inspect it before using the approval form.
+A changed draft or an expired confirmation requires fresh review.
+.TP
+.B "area51 commission STATE ASSIGNMENT \-\-clearance SOURCE-EXECUTION"
+Request delivery of the reviewed release in a fresh recipient
+execution.  The broker checks the exact source, recipient and request
+binding, and allows one send attempt across retries.  The released
+result retains source restrictions.  Use the recipient execution ID
+with the Operations Log to check the recorded outcome.
+.PP
+To stage an ordinary synthetic release without an information request,
+use a draft of this form with an expiry you calculate for the run.
+.EX
+expiry=$(( $(date +%s) + 300 ))
+cat > clearance.json <<EOF
+{"source_execution":1,"recipient_assignment":701,
+ "payload":"Use the reviewed synthetic range.",
+ "purpose":"Verify cross-Cell contract use","expires_at":$expiry}
+EOF
+area51 clearance preview "$state" clearance.json > clearance.review
+area51 clearance approve "$state" clearance.json clearance.review
+area51 commission "$state" 701 \-\-clearance 1
+.EE
+.TP
+.B "area51 clearance prohibit-pair-preview STATE PROGRAM CELL-A CELL-B"
+Render an exact review for prohibiting joint exposure to two existing
+Cells in one Program.
+.TP
+.B "area51 clearance prohibit-pair-approve STATE PROGRAM CELL-A CELL-B REVIEWED-FILE"
+Activate the exact reviewed pair rule.  New Clearance and Assembly
+feedback reservations that would expose a lineage to both Cells
+are denied.  The check follows retries and descendants and counts
+prior sends even without acknowledgement.  It preserves prior records.
+.TP
+.B "area51 clearance prohibit-pair-list STATE PROGRAM"
+List the Program's active pair rules.  The managed synthetic profile
+also bounds the recipient lineage to two distinct Cells.
+.TP
+.B "area51 clearance repository-preview STATE DRAFT"
+Preview the exact line range of an accepted repository artifact for
+a reviewed recipient.  The draft supplies \fBsource_execution\fP,
+\fBrecipient_assignment\fP, \fBfirst_line\fP, \fBline_count\fP,
+\fBpurpose\fP and \fBexpires_at\fP.
+.TP
+.B "area51 clearance repository-approve STATE DRAFT REVIEWED-FILE"
+Record the exact repository Clearance and print its approval ID
+for one synthetic guest-only delivery.
+.TP
+.B "area51 clearance repository-check STATE ASSIGNMENT APPROVAL"
+Exercise the exact approved repository Clearance in an isolated
+synthetic check.  Use the ID returned by repository approval.
+This check grants no hosted inference recipient access and
+publishes no replacement artifact.
+.SH "LOCAL BROWSER AND OPERATIONS LOG"
+.TP
+.B "area51 archive browse STATE [SYNTHETIC-FIXTURE-LEDGER]"
+Open the synthetic Director Archive in a trusted local browser
+from a terminal so the command can print its one-time loopback link.
+Browse exact revisions, including eligible Director-only views.
+Set SYNTHETIC-FIXTURE-LEDGER only for separate read-only fixture
+inspection.
+.TP
+.B "area51 auth browse STATE PROFILE-DIRECTORY PROFILE"
+Open one selected local account-status snapshot.  Reopen the session
+to refresh it after a credential change.  Account changes use the CLI.
+.TP
+.B "area51 integrate browse STATE CLAMP-EXECUTION INVERT-EXECUTION SEVERITY-EXECUTION"
+Open the exact Assembly approval view for those three execution IDs.
+Use the terminal to start the reviewed Assembly.
+.TP
+.B "area51 log STATE [\-\-execution ID]"
+Read one JSON object per event from a consistent ledger snapshot.
+IDs are stable within that ledger and timestamps are Unix seconds.
+Older events may have null timestamps.  The filter selects one exact
+execution and retains related identifiers, such as a Commission parent.
+Unfiltered logs show Program-wide Assembly events.
+.PP
+Keep the link private before opening it.  The server listens on
+loopback.  The session closes after ten minutes or when you press
+Ctrl+C in the terminal.  Close the tab when finished.
+.PP
+In Archive, choose \fBProposals\fP to review exact Markdown, base and
+provenance.  Accept an eligible proposal from its reviewed page or
+download the exact review for the CLI.  Use \fBOperations Log\fP for
+read-only audit detail and \fBMore events\fP for pagination.
+Execution links show lifecycle and audit details.  Artifact links show
+digest-verified content and restrictions.  Printable content is
+escaped text and other bytes use Base64.  Assembly result links show
+the recorded manifest, result and any bounded compiler diagnostic.
+Use the CLI to inspect exact disclosure payloads and the terminal
+to request a stop.
+.SH ASSIGNMENTS AND NATIVE OPERATIVES
+.PP
+Use an initialized, private Director state and a verified installed package.
+The examples use shell variables for paths and IDs. Set
+.B state
+to the Director state directory and keep JSON and review files in a private
+directory. Set
+.B umask 077
+before writing them. An Assignment ID identifies a reviewed scope.
+An execution ID identifies one launch. An Assembly run ID and an approval ID
+identify separate records.
+.TP
+.B area51 assign preview STATE DRAFT
+Print the exact review for a synthetic Assignment draft. The first synthetic
+run above includes a full draft and approval example.
+.TP
+.B area51 assign approve STATE DRAFT EXACT-REVIEW
+Approve the exact current preview bytes for the selected draft.
+.TP
+.B area51 commission STATE ASSIGNMENT
+Run a reviewed root Assignment and print its execution ID.
+.PP
+The review binds the Director, installed package, brief, Cell, file and
+revision. The built-in synthetic route generates a fixed
+.BR clamp.rs ,
+.BR invert.rs ,
+or
+.B severity.rs
+fixture without a provider account. An optional
+.B expires_at
+field sets a future cutoff in Unix seconds. The standard managed Native
+profile has a five-second CPU limit and separate 60-second wall limit on
+Linux. An earlier approved expiry shortens the available wall time.
+.PP
+Re-run
+.B area51 init
+on the state after a verified application upgrade to apply schema migrations.
+Obtain a new Assignment review when the approved scope or installed package
+changes.
+.TP
+.B area51 status STATE EXECUTION
+Inspect one execution using the execution ID printed by the launch.
+.TP
+.B area51 stop STATE EXECUTION
+Durably revoke a run. The supervising process interrupts and reaps its worker.
+Check status until the terminal outcome is recorded.
+.TP
+.B area51 recover STATE
+Recover abandoned runs and exact scratch leases after an interruption.
+Live leases stay in place. Use this if an interrupted supervisor left
+.BR "teardown unconfirmed" .
+A new launch uses a fresh execution.
+.TP
+.BI "area51 log STATE [\-\-execution EXECUTION]"
+Read the structured Operations Log. Narrow to the execution when inspecting
+disclosure receipts, model use or artifact settlement.
+.TP
+.BI "area51 infer\-local STATE ASSIGNMENT EXPECTED\-OUTPUT [\-\-capture\-checkpoint]"
+Exercise the installed Native guest against deterministic loopback HTTPS.
+Use an approved plain synthetic Native root and a private file containing the
+expected output. This route requires a supported output selector and excludes
+optional source, Archive, delegation, replacement and component-check grants.
+Read the exact Assignment, recipient, TLS fingerprint and result digest, then
+type the complete approval line shown. End input to decline. Check the
+artifact and three fixture calls with
+.BR "area51 auth managed\-inference\-usage STATE" .
+.SH SOURCE AND REPOSITORY WORK
+.SS Named or single-file source
+.PP
+Publish an immutable source revision to an existing Cell. The JSON draft
+contains
+.BR program ,
+.BR cell ,
+.BR file ,
+.B revision
+and UTF-8
+.BR contents .
+Use
+.B source publish
+for the supported synthetic source selector, or
+.B source publish\-named
+for a lowercase ASCII filename without directories. Each file is at most
+4096 bytes. A named source bundle has up to four files and 8192 total bytes.
+.EX
+area51 source publish "$state" source.json
+area51 source publish\-named "$state" named.json
+area51 source disclosure "$state" "$execution"
+.EE
+.PP
+In the Assignment draft, grant one
+.B source_input
+as
+.B {"file":"invert.rs","revision":40}
+or a
+.B source_bundle
+array such as
+.BR [{"file":"limits.rs","revision":3},{"file":"logic.rs","revision":7}] .
+Choose the allowed route for that input type. The review shows the exact
+bytes and digests. Approve the Assignment and check the source disclosure
+records after launch. Treat input revisions and output revisions as
+independent fields.
+.SS Stage exact checkout inputs
+.PP
+Use the reviewed Linux repository workflow with a small non-sensitive
+checkout. Select up to four checkout-relative UTF-8 files, at most 4096 bytes
+each and 8192 bytes total. For example, save this as
+.B selection.json
+after creating a Program named
+.B ThreeLocks
+and its
+.B Rules
+Cell.
+.EX
+{
+  "program": "ThreeLocks",
+  "cell": "Rules",
+  "files": [
+    {"path": "CONTRACT.md", "name": "contract.md", "revision": 1},
+    {"path": "src/rules.rs", "name": "rules.rs", "revision": 1}
+  ]
+}
+area51 source checkout\-preview "$state" "$checkout" selection.json \e
+    > checkout.review
+cat checkout.review
+area51 source checkout\-approve "$state" "$checkout" selection.json \e
+    checkout.review
+.EE
+.PP
+Approval rereads the selected files and binds exact bytes and digests.
+Changed input or a conflicting immutable revision aborts the selection.
+Staging leaves the checkout untouched. An Assignment must separately grant
+those staged revisions.
+.SS Review and run a repository patch
+.PP
+Save a private repository draft with
+.BR assignment ,
+.BR program ,
+.BR cell ,
+.BR brief ,
+.BR output ,
+.B output_revision
+and
+.BR inputs .
+The optional
+.B expires_at
+is a future Unix timestamp. The
+.B inputs
+array contains the same path, name and revision records as the checkout
+selection. Include the existing output path in those inputs to bind its
+approved base. This route publishes one UTF-8 replacement for an existing
+file, limited to 4096 bytes. For the preceding selection:
+.EX
+{
+  "assignment": 701,
+  "program": "ThreeLocks",
+  "cell": "Rules",
+  "brief": "Implement scoring according to CONTRACT.md.",
+  "output": "src/rules.rs",
+  "output_revision": 2,
+  "inputs": [
+    {"path": "CONTRACT.md", "name": "contract.md", "revision": 1},
+    {"path": "src/rules.rs", "name": "rules.rs", "revision": 1}
+  ]
+}
+.EE
+.PP
+Save it as
+.BR repository.json .
+With
+.B assignment
+set to
+.BR 701 ,
+run:
+.EX
+area51 assign repository\-preview "$state" repository.json \e
+    > repository.review
+cat repository.review
+area51 assign repository\-approve "$state" repository.json repository.review
+.EE
+.PP
+For an authorized live test, use the selected profile directory, exact
+profile and model. The example limits are two locally admitted requests and
+4096 tokens. The review includes the first outbound request and destination.
+Use the same arguments for the review, approval and launch.
+.EX
+area51 auth repository\-inference\-preview "$state" "$assignment" \e
+    "$profiles" "$profile" "$model" 2 4096 > recipient.review
+cat recipient.review
+area51 auth repository\-inference\-approve "$state" "$assignment" \e
+    "$profiles" "$profile" "$model" 2 4096 recipient.review
+area51 auth repository\-inference\-run "$state" "$assignment" \e
+    "$profiles" "$profile" "$model" 2 4096 \e
+    \-\-accept\-provider\-usage\-without\-hard\-cap
+area51 auth managed\-inference\-usage "$state"
+area51 source checkout\-patch "$state" "$checkout" "$execution" \e
+    > replacement.review
+.EE
+.PP
+Use the execution ID printed for the published replacement.
+.B checkout\-patch
+renders old and new contents and digests. Use the reviewed diff with your
+normal source-control workflow. The usage threshold controls local admission
+and accounting. A provider response can exceed it. For credential-free
+verification of the same reviewed repository scope, an operator can supply
+a fixed synthetic replacement with
+.BR "area51 poc repository\-native STATE ASSIGNMENT REPLACEMENT\-FILE" .
+.SH COMMISSIONS AND PROGRAM LIMITS
+.SS Review a managed child
+.PP
+Approve parent and child Assignments individually in the same Program and
+Cell with the same exact source selector and revision. Give the child a
+separate brief. A managed parent can request one child per acknowledged
+execution in this synthetic workflow.
+.EX
+area51 commission preview "$state" "$parent" "$child" \e
+    \-\-child\-budget 2 > child.review
+cat child.review
+area51 commission approve "$state" "$parent" "$child" child.review \e
+    \-\-child\-budget 2
+area51 commission "$state" "$parent"
+.EE
+.PP
+The Assignment-wide child budget defaults to one and accepts values from
+one through eight. Match it in preview and approval. Reservations are shared
+across retries and concurrent launches and remain charged after a failed
+launch. The child's cutoff is the earlier of the parent and child cutoffs.
+Stopping the parent revokes its descendants. The child has its own VM,
+identity, ledger result and narrower grants. Its artifact remains visible
+to the Director under its separate execution ID.
+.PP
+For a synthetic repository child check, separately approve the scoped
+repository Assignments and review the one-use child receipt:
+.EX
+area51 commission repository\-preview "$state" "$parent" "$child" \e
+    > child.review
+area51 commission repository\-approve "$state" "$parent" "$child" \e
+    child.review
+area51 poc repository\-native "$state" "$parent" "$replacement" \e
+    \-\-child "$child"
+.EE
+.PP
+This repository POC exercises a fresh, check-only child. It records the child
+receipt while leaving artifact publication to the approved parent.
+.PP
+Configure the Program limits in PROGRAMS AND CELLS before commissioning a swarm.
+Each managed worker holds a slot and a guest RAM reservation until teardown.
+.SH CONTRACTORS
+.PP
+Use
+.B "area51 contractor help"
+in the OS shell or
+.B "/help contractors"
+inside the Director console. Director chat and isolated Contractors
+are separate. The /ai command selects the Director chat model only.
+Contractors don't inherit a host CLI login, settings, or history.
+Run the Contractor commands below in the OS shell. Do not substitute
+/commission to launch a Contractor.
+.PP
+For Codex, first check runtime readiness, then review and run a
+credential-free synthetic Assignment. Live-account qualification is
+a separate, optional test, not a prerequisite for the synthetic run.
+.PP
+On local model routes, the assistant has bounded public help lookup by default.
+Tool-capable models can search the same public manual, look up command syntax,
+and read built-in workflow skills. The tool cannot access private state,
+read host files, or run commands.
+Use
+.B /status
+to check whether lookup is enabled.
+For local models that do not support tools, use
+.B "/ai help-tools off"
+to make the saved route text-only.
+Use
+.B "/ai help-tools on"
+to restore public help lookup.
+.SS Credential-free Codex rehearsal
+.PP
+Use a verified synthetic package containing the optional Codex payload,
+or import the pinned Linux musl executable into a base synthetic installation.
+On Apple silicon, supply the Linux AArch64 binary, not the macOS CLI.
+No Codex login is needed for this rehearsal.
+.EX
+area51 contractor import codex /path/to/pinned-linux-codex
+area51 doctor --managed codex
+.EE
+Importing does not use an account or enable protected operation.
+The doctor check verifies runtime readiness. It does not launch an
+Assignment. For an isolated rehearsal, continue to Codex Assignment review.
+.SS Credential-free Claude smoke
+.PP
+Use a base synthetic installation and the pinned Claude Code 2.1.332
+Linux musl binary and matching loader for the guest architecture.
+.EX
+area51 contractor import claude /path/to/claude-linux-musl /path/to/ld-musl.so.1
+area51 doctor --managed claude
+area51 contractor smoke claude
+area51 contractor rehearse claude
+.EE
+The smoke checks signed-out startup and tool isolation in a fresh
+guest using a synthetic loopback fixture. The coding rehearsal boots a
+separate guest and verifies one synthetic Rust replacement from the
+unmodified Claude CLI without granting file or shell tools. It does not
+use a real model or write to a checkout. Runtime readiness does not
+enable live accounts or Assignments.
+.SS Live Claude synthetic smoke
+.EX
+area51 contractor claude-live-preview ORG_UUID
+area51 contractor claude-live-smoke ORG_UUID REVIEW_SHA256
+.EE
+Review the exact synthetic source, instruction, organization and limits.
+Complete official browser sign-in in the foreground on macOS. Only after
+the exact organization and a no-server-settings diagnostic are observed
+does the guest offer one tool-free coding turn. Only the exact inert
+result may leave the guest. It is not executed. The CLI budget is an
+estimate, not a bill cap. No project, host credentials, general live
+Assignment capability, or retained sign-in is involved.
+.SS Retained Claude synthetic profile
+.EX
+area51 auth claude-retain-preview STATE ORG_UUID
+area51 auth claude-retain STATE ORG_UUID REVIEW_SHA256
+area51 contractor claude-retained-preview STATE ORG_UUID
+area51 contractor claude-retained-smoke STATE ORG_UUID REVIEW_SHA256
+area51 auth claude-retained-forget STATE ORG_UUID
+.EE
+Enrollment opens the normal browser once. The later reviewed synthetic
+smoke boots a fresh guest and uses only that organization's exclusive
+CLI profile on its private guest disk. It does not start a browser or
+fall back to a host login. A failed or interrupted profile run requires
+forgetting the local volume and enrolling again. Forget does not revoke
+the login at Anthropic or guarantee physical erasure. This is not
+general protected Contractor operation.
+.SS Retained Claude Assignment review
+.EX
+area51 contractor claude-assignment-preview STATE ASSIGNMENT ORG_UUID
+area51 contractor claude-assignment-approve STATE ASSIGNMENT ORG_UUID REVIEW_FILE
+area51 contractor claude-assignment-run STATE ASSIGNMENT ORG_UUID REVIEW_SHA256
+.EE
+Use an ordinary approved synthetic Assignment with one exact legacy
+source input and matching output file. The separate recipient preview
+binds the exact prompt and source, retained organization, runtime and
+usage limits. Review it before approving. Pass the approved digest
+printed by the approval command. The guest uses only the retained
+profile and the reviewed source, with no shell, execution or MCP tools.
+The result is inert proposed source. It is not executed. This path
+does not enable protected or unrestricted Contractor Assignments.
+.SS Codex Assignment review
+.PP
+Use a synthetic Clamp Assignment without Archive or Commission grants.
+First preview and approve the Assignment. Then review the pinned
+Contractor configuration and exact destination separately.
+.EX
+area51 assign preview "$state" "$draft" > assignment.review
+area51 assign approve "$state" "$draft" assignment.review
+area51 contractor preview "$state" "$assignment" > contractor.review
+cat contractor.review
+area51 contractor approve "$state" "$assignment" contractor.review
+area51 contractor run "$state" "$assignment"
+.EE
+.PP
+Inspect the printed execution with
+.B status
+and the Operations Log, or use
+.B stop
+from another terminal. The supervisor interrupts a blocked exchange when
+it observes a stop and records the terminal state after reap. The log
+identifies the Codex binding and published artifact. This mode uses fixed
+synthetic inference with disposable guest state.
+.PP
+For live inference through the Contractor, follow INFERENCE RECIPIENT APPROVALS.
+.SH CHECKPOINTS AND HANDOFF
+.PP
+Capture a bounded source checkpoint from a reviewed managed Assignment,
+then separately approve restoration into a fresh VM.
+.EX
+area51 checkpoint capture "$state" "$assignment"
+area51 checkpoint preview "$state" "$source_execution" > checkpoint.review
+cat checkpoint.review
+area51 checkpoint approve "$state" "$source_execution" checkpoint.review
+area51 checkpoint resume "$state" "$source_execution"
+.EE
+.PP
+Use the source execution ID printed after capture exits. Review the exact
+checkpoint source, digest, Cell restrictions, Assignment and destination
+package. When capture requires an existing exact Clearance, append
+.BI "\-\-clearance " "SOURCE\-EXECUTION"
+to the capture command. For a plain local Native inference test, append
+.B \-\-capture\-checkpoint
+to
+.BR infer\-local .
+The selected Program browser resources page also supports review and
+approval. Run the resume command from the terminal.
+.PP
+Restore is single-use once reserved, including cancellation after
+reservation. It stages only the bounded source checkpoint. For review of
+the same-Cell source by a different Assignment, obtain a read-only source
+selector:
+.EX
+area51 checkpoint handoff "$state" "$source_execution"
+.EE
+.PP
+Add the printed filename and revision to the new Assignment's
+.B source_bundle
+and verify its origin and digest before approval. Hosted inference needs
+an independent exact recipient review that grants that source. Review the
+new execution's recorded receipt with
+.BR "area51 source disclosure STATE EXECUTION" .
+.SH ASSEMBLY FACILITY
+.SS Compile the three-Cell synthetic monitor
+.PP
+Use a verified package with the optional Assembly compiler payload.
+Select the completed contributing executions for Clamp, Invert and
+Severity in that order. They must come from three distinct Cells in one
+Program.
+.EX
+area51 integrate preview "$state" "$clamp" "$invert" "$severity" \e
+    > assembly.review
+cat assembly.review
+area51 integrate approve "$state" assembly.review \e
+    "$clamp" "$invert" "$severity"
+area51 integrate run "$state" "$clamp" "$invert" "$severity"
+area51 log "$state"
+.EE
+.PP
+The manifest binds exact execution IDs, artifact bytes and revisions,
+Cell restrictions and the verified compiler overlay. The run compiles and
+tests them in a fresh Assembly guest. Reviewer substitution of a different
+execution requires another review even when the artifact bytes match.
+.PP
+For browser review, run
+.B integrate browse
+with the same state and three execution IDs, and open the displayed URL.
+Select Assembly review, inspect and approve; launch from the terminal.
+Open the result link in the authenticated Operations Log. A recorded
+compiler failure may include bounded private diagnostics.
+.PP
+In the Director console use
+.BR "/assembly CLAMP_EXEC INVERT_EXEC SEVERITY_EXEC" ,
+review the manifest, enter the displayed
+.B /approve CODE
+and use
+.BR /integrate .
+Run
+.B /assembly\-result
+for the most recent Assembly from that console, or append its run ID.
+.SS Review fixed Assembly feedback
+.PP
+After a successful managed run, create a JSON draft with
+.BR run ,
+.BR source_execution ,
+.B recipient_assignment
+and
+.BR expires_at .
+Use the exact contributing execution and its root Assignment, and a
+future Unix timestamp at most ten minutes ahead.
+.EX
+area51 integrate feedback\-preview "$state" feedback.json > feedback.review
+area51 integrate feedback\-approve "$state" feedback.json feedback.review
+area51 commission "$state" "$assignment" \-\-assembly\-feedback "$run"
+area51 log "$state" \-\-execution "$execution"
+.EE
+.PP
+The worker receives a fixed pass statement only for its own contribution.
+Delivery consumes the approval when attempted. Its output inherits the
+Assembly input restrictions and remains subject to lineage exposure
+limits.
+.SS Compile a repository artifact set
+.PP
+Use the reviewed synthetic Linux repository Assembly workflow. The private
+draft contains
+.BR program ,
+a fresh lowercase 32-hex-digit
+.BR nonce ,
+a future Unix
+.BR expires_at ,
+a staged Rust
+.B entry
+and an
+.B inputs
+array. An input names its staged
+.B path
+and a producing
+.B execution
+for a reviewed artifact, or uses
+.BR cell ,
+.B name
+and
+.B revision
+to select immutable Director-published source. The approval binds the
+exact staged paths, contents, origins and compiler recipe.
+.PP
+With the default recipe, select a reviewed Rust test entry. For a
+Director-verified program transcript, select an executable entry such as
+.B src/main.rs
+and include an
+.B oracle
+object with literal
+.B argv
+strings, a
+.B stdin
+array of byte values, the exact decimal
+.BR expected_stdout_bytes ,
+the lowercase
+.BR expected_stdout_sha256 ,
+and
+.BR expected_exit .
+Use independently specified output bytes; hash those expected bytes before
+runtimes execute. The Director verifies observed output and exit status
+and requires empty stderr. One reviewed case runs per guest. Create a
+distinct draft and approval for another transcript.
+.EX
+area51 integrate repository\-preview "$state" assembly.json > assembly.review
+cat assembly.review
+area51 integrate repository\-approve "$state" assembly.json assembly.review
+area51 integrate repository\-run "$state" assembly.json "$approval"
+area51 integrate repository\-result "$state" "$run"
+.EE
+.PP
+Use the approval ID from approval and the run ID printed by launch.
+The staged input and approval are single-use. A default test run reports
+guest test output. An Oracle run records an independently checked
+transcript result.
+.SH RUNTIME DIAGNOSTICS
+.TP
+.B area51 doctor
+Check the local host and virtualization prerequisites.
+.TP
+.BI "area51 doctor \-\-managed [native|codex|assembly]"
+Inspect the installed runtime and the selected synthetic profile.
+With a payload missing or a failed integrity check, read the diagnostic
+and restore or replace the verified installation before launching.
+.TP
+.BI "area51 conformance status STATE [native|codex|assembly]"
+Inspect recorded evidence for one profile.
+.TP
+.BI "area51 conformance record STATE [native|codex|assembly]"
+Run and record synthetic conformance for the selected installed profile.
+Reserve the host for the test and verify which checks actually ran.
+.TP
+.BI "area51 admission STATE [native|codex|assembly]"
+Report the admission result. Synthetic conformance evidence leaves
+protected operation closed. An operational protected launch requires
+fresh qualified evidence and separate deployment and Assignment approval.
+.TP
+.B area51 poc measure\-native
+Optionally record first-launch, repeat and overlapping Native measurements
+from the verified installed package. Save stdout, stderr and the exit
+status. The fixture uses disposable synthetic state and no provider account.
+First-launch measurements use the current host cache state and sampled
+process RSS is distinct from aggregate host memory.
+.SH ACCOUNTS AND MODEL SELECTION
+An AREA51 account profile names a local Sign in with ChatGPT registration.
+The registration binds the OpenAI issuer, verified subject, and issued client.
+On Linux, profile metadata lives in an owner-only directory outside the
+checkout, and credentials live in the Director's local Secret Service
+default collection. Enrollment requires the Director's interactive desktop
+session and
+.BR xdg-open (1).
+Keep personal and work registrations in distinct named profiles.
+Choose the intended account and workspace in the authorization browser.
+The profile label can contain 1 to 48 ASCII letters, digits, hyphens, or
+underscores.
+.TP
+.B area51 auth enroll PROFILES PROFILE
+Create a registration through the official browser flow. Use a fresh label
+for a different account or workspace. Finish the loopback sign-in within
+five minutes. Keep the original browser session open until AREA51 reports
+the result.
+.TP
+.B area51 auth reauthorize PROFILES PROFILE
+Reopen browser authorization for the same issued client and verified
+identity. Use this after signout, an ambiguous refresh, or missing plan-use
+consent. If the browser flow expires, start a fresh attempt. A concurrent
+refresh or signout can invalidate a pending callback.
+.TP
+.B area51 auth status PROFILES PROFILE
+Show local credential freshness and whether reauthorization is required.
+This check contacts no provider.
+.TP
+.B area51 auth registration PROFILES PROFILE
+Print the local, opaque registration fingerprint. Match it to
+.B Account
+in each recipient review. This reads profile metadata without a credential
+lookup or provider request. Record the workspace selected in the browser
+separately.
+.TP
+.B area51 auth models PROFILES PROFILE
+Query the fixed OpenAI HTTPS model catalog using this profile's current
+credential and plan-use consent. Use the slug from the first column as the
+MODEL argument. The catalog sends no Assignment data. A listed slug is
+eligible for selection and still requires recipient approval.
+.TP
+.B area51 auth refresh PROFILES PROFILE
+Rotate a still-renewable session when its access token expires or is within
+one minute of expiry. AREA51 temporarily marks that saved credential
+unusable during the exchange. Use status to inspect the outcome and
+reauthorize the same profile if recovery is required.
+.TP
+.B area51 auth signout PROFILES PROFILE [\-\-local\-only]
+Remove local credentials and report the provider revocation outcome.
+With
+.BR \-\-local\-only ,
+clear the credential without a provider request. Either form keeps the
+registration for reauthorization. When remote revocation is unconfirmed,
+treat the provider session as unresolved.
+.TP
+.B area51 auth browse STATE PROFILES PROFILE
+From a local terminal, open the printed private one-time loopback link in a
+trusted browser. This read-only account status reflects the start of the
+browser session. Reopen the session to refresh it. The session ends after
+ten minutes or on Ctrl+C. The Director console also accepts
+.BR "/account-status PROFILE DIRECTORY" ,
+with the profile label first.
+.SS Workspace policy
+For a managed workspace, verify that the administrator permits this
+application and the workspace's plan-use sharing for the selected member and
+model. Workspace sign-in and authorization to consume the plan are separate
+provider controls. For ChatGPT Business, review the External access
+settings, sharing limit, and member credit permissions. For any other
+managed plan, establish eligibility with the administrator and provider.
+A successful browser login or local profile lookup establishes only that
+step. A confirmed inference turn provides evidence for that exact approval.
+.PP
+If the browser reports
+.BR 3p_delegated_access_policy_denied ,
+or the provider rejects the review's recipient at dispatch, use the
+workspace's administrator approval channel. Keep the selection scoped to the
+authorized workspace. AREA51 never automatically changes accounts, models,
+destinations, or providers. Live Claude Code Contractor use remains
+unqualified. Claude Code boot and tool-scope probes use synthetic fixtures.
+.TP
+.BI "area51 auth claude-login-preview " ORGANIZATION-UUID
+On Linux, print the exact offline organization-scoped destination review
+for the research fixture. This command does not open a browser, sign in,
+or authorize a live Contractor.
+.TP
+.BI "area51 auth claude-attended-preview " ORGANIZATION-UUID
+Print the exact organization, destination, callback and limit review for
+a task-free Enterprise sign-in test using the imported Claude Code runtime.
+.TP
+.BI "area51 auth claude-attended-login " "ORGANIZATION-UUID REVIEW-SHA256"
+Run the exact reviewed test in a foreground terminal. On macOS AREA51
+listens on the guest-selected loopback port before opening the default
+browser. Complete sign-in in the official browser UI. The unmodified
+guest CLI receives the callback. AREA51 does not keep the account, admit
+Assignments, or verify effective employer settings in this test.
+.TP
+.BI "area51 auth claude-policy-preview " ORGANIZATION-UUID
+Print the separate review for a task-free sign-in followed by Claude
+Code's read-only managed-settings diagnostic in the same isolated guest.
+.TP
+.BI "area51 auth claude-policy-check " "ORGANIZATION-UUID REVIEW-SHA256"
+Run the reviewed diagnostic after verifying an attended sign-in to the
+exact organization. Only a fixed status leaves the guest. A reported
+load is not an attestation of every applied setting and grants no
+authority to run coding Assignments.
+.SS Provider boundary
+The live Native and Codex flows below use
+.B https://api.openai.com/v1/responses
+through the trusted Director host. A recipient review binds the selected
+account fingerprint, model, destination, Assignment and applicable package
+and limits. The host holds the bearer. Guests receive scoped inputs and
+results through the broker. The
+.B infer\-local
+command runs a synthetic result fixture. There is no CLI selection of an
+arbitrary OpenAI-compatible endpoint, Anthropic subscription token, or
+local inference service through these account commands.
+.SH INFERENCE RECIPIENT APPROVALS
+First approve the Assignment and confirm installed conformance for the
+intended runtime. Use private directories and set
+.B umask 077
+before redirecting a preview to a new review file. Review the immutable
+file, exact context and tools shown, account fingerprint, model, endpoint,
+and local limits. Give approval the same arguments and the unchanged preview.
+Run with the same reviewed selections. Review files can contain Assignment
+data. Keep them in Director custody outside the checkout.
+.PP
+The explicit
+.B \-\-accept\-provider\-usage\-without\-hard\-cap
+flag acknowledges that a single response can exceed the reviewed local
+confirmed-token threshold. The request count limits dispatch, and usage
+controls evaluate available confirmed responses locally. The ledger can
+retain a reservation with unconfirmed usage after a denied, interrupted, or
+invalid response. Inspect the Operations Log or managed usage before any
+retry. A consumed approval cannot authorize another execution.
+.SS Native repository work
+Use a verified synthetic installation and non-sensitive reviewed inputs.
+Stage exact revisions with
+.B source checkout\-preview
+and
+.BR "source checkout\-approve" .
+Approve the separate Assignment with
+.B assign repository\-preview
+and
+.BR "assign repository\-approve" .
+Each approved Assignment selects one output path and its exact base digest.
+The first request and any later retrieval or edit are bounded by its review.
+.EX
+area51 auth repository\-inference\-preview STATE ASSIGNMENT \e
+    PROFILES PROFILE MODEL REQUESTS TOKENS > recipient.review
+area51 auth repository\-inference\-approve STATE ASSIGNMENT \e
+    PROFILES PROFILE MODEL REQUESTS TOKENS recipient.review
+area51 auth repository\-inference\-run STATE ASSIGNMENT \e
+    PROFILES PROFILE MODEL REQUESTS TOKENS \e
+    \-\-accept\-provider\-usage\-without\-hard\-cap
+area51 auth managed\-inference\-usage STATE
+.EE
+Use the resulting Execution ID with
+.B source checkout\-patch STATE CHECKOUT EXECUTION
+to inspect the exact old and new contents before applying the change through
+your source-control workflow.
+.SS Native live account qualification
+In a private initialized STATE, create Program
+.B "Synthetic live-account qualification"
+and Cell
+.BR Clamp .
+Generate the fixed Assignment 106 with the following commands. Choose two or
+three requests and an approved local token threshold. This route expects the
+unchanged built-in draft.
+.EX
+area51 auth managed\-inference\-draft > assignment.json
+area51 assign preview STATE assignment.json > assignment.review
+area51 assign approve STATE assignment.json assignment.review
+area51 auth managed\-inference\-preview STATE PROFILES PROFILE \e
+    MODEL REQUESTS TOKENS > recipient.review
+area51 auth managed\-inference\-approve STATE PROFILES PROFILE \e
+    MODEL REQUESTS TOKENS recipient.review
+area51 auth managed\-inference\-run STATE PROFILES PROFILE \e
+    MODEL REQUESTS TOKENS \-\-accept\-provider\-usage\-without\-hard\-cap
+area51 auth managed\-inference\-usage STATE
+.EE
+After deciding to capture a checkpoint, append
+.B \-\-capture\-checkpoint
+as the last argument on preview, approve, and run. Capture is part of the
+recipient approval. Checkpoint restoration needs its own exact review.
+.SS Codex Contractor live account qualification
+Use separate private Director state, Program
+.B "Synthetic live-contractor qualification"
+and Cell
+.BR Clamp .
+The supported live test uses fixed Assignment 107 and was demonstrated
+on Linux. Do not use a personal profile on the work Mac. It uses a
+separately authorized AREA51 profile, not a Director /ai login. Use
+.B area51 auth models PROFILES PROFILE
+to choose a documented model for that profile. First approve its
+Assignment and Contractor runtime, then separately review and approve the
+one-request recipient and exact body. The ephemeral app-server receives a
+validated broker result. Release of the artifact requires the guest's
+returned result to match it and the confirmed usage to fit the local
+threshold, which is not a provider hard cap. This does not authorize
+arbitrary work or protected Contractor operation.
+.PP
+STATE is the Director state directory, PROFILES is the directory of
+inference profiles, and PROFILE is the selected profile name. These
+operands are separate from the Program and Cell prerequisites.
+.EX
+area51 contractor live\-draft > assignment.json
+area51 assign preview STATE assignment.json > assignment.review
+area51 assign approve STATE assignment.json assignment.review
+area51 contractor preview STATE 107 > contractor.review
+area51 contractor approve STATE 107 contractor.review
+area51 contractor live\-preview STATE 107 PROFILES PROFILE \e
+    MODEL TOKENS > recipient.review
+area51 contractor live\-approve STATE 107 PROFILES PROFILE \e
+    MODEL TOKENS recipient.review
+area51 contractor live\-run STATE 107 PROFILES PROFILE MODEL \e
+    TOKENS \-\-accept\-provider\-usage\-without\-hard\-cap
+area51 auth managed\-inference\-usage STATE
+.EE
+.SS Inference usage
+.TP
+.B area51 auth managed\-inference\-usage STATE
+Show managed request reservations and confirmations, including confirmed
+usage and interrupted requests with unconfirmed usage. Use the reported
+Execution ID with
+.B area51 log STATE \-\-execution EXECUTION
+for associated evidence and artifact outcome.
+.SS Standalone subscription proof of concept
+Use a separate private LEDGER, the authorized profile, a verified runtime
+bundle, and fixed synthetic Assignment 106. The gate probe uses a local
+HTTPS fixture. The live command explicitly sends the qualification prompt to
+OpenAI.
+.EX
+area51 poc live\-subscription\-gate BUNDLE WORKER
+area51 poc live\-subscription\-init LEDGER
+area51 auth inference\-preview LEDGER PROFILES PROFILE 106 \e
+    MODEL REQUESTS TOKENS > recipient.review
+area51 auth inference\-approve LEDGER PROFILES PROFILE 106 \e
+    MODEL REQUESTS TOKENS recipient.review
+area51 poc live\-subscription BUNDLE WORKER LEDGER PROFILES PROFILE \e
+    MODEL REQUESTS TOKENS \-\-accept\-provider\-usage\-without\-hard\-cap
+area51 poc inference\-usage LEDGER
+.EE
+.SH PROTECTED NATIVE RECIPIENT AND ACTIVATION
+A protected-format synthetic rehearsal establishes rehearsal evidence.
+Operational protected commissioning requires a matching protected
+installation, independent current deployment approval and qualification
+evidence, and an inherited trusted-authority channel. Begin with the
+approved protected Assignment from
+.B assign protected\-preview
+and
+.BR "assign protected\-approve" .
+Review and approve the Assignment with:
+.EX
+area51 assign protected\-preview STATE DRAFT PUBLISHER RELEASE > assignment.review
+cat assignment.review
+area51 assign protected\-approve STATE DRAFT PUBLISHER RELEASE assignment.review
+.EE
+RELEASE is the independently reviewed publisher receipt SHA-256.
+DEPLOYMENT is the lowercase SHA-256 of the signed deployment review.
+.PP
+Save and inspect the exact recipient preview. It contains a fresh issuance
+and binds the account and Assignment to one execution. Save the approval ID
+printed by the approve command as INFERENCE. Then preview and separately
+approve the Director activation for that exact approval and deployment.
+.EX
+area51 auth protected\-inference\-preview STATE ASSIGNMENT \e
+    PROFILES PROFILE MODEL REQUESTS TOKENS PUBLISHER RELEASE \e
+    > recipient.review
+area51 auth protected\-inference\-approve STATE ASSIGNMENT \e
+    PROFILES PROFILE MODEL REQUESTS TOKENS PUBLISHER RELEASE \e
+    recipient.review
+area51 commission protected\-preview STATE ASSIGNMENT INFERENCE \e
+    DEPLOYMENT > activation.review
+area51 commission protected\-approve STATE ASSIGNMENT INFERENCE \e
+    DEPLOYMENT activation.review
+area51 commission protected\-verify STATE ASSIGNMENT INFERENCE DEPLOYMENT
+.EE
+The activation lasts up to one hour or until the earlier Assignment cutoff.
+Verification checks the saved activation. Separate deployment admission
+checks current authority. With the approved inherited descriptor FD,
+reviewer and publisher keys, and exact deployment files, run the command below.
+.EX
+area51 commission protected\-run STATE ASSIGNMENT INFERENCE \e
+    PROFILES PROFILE MODEL REQUESTS TOKENS PUBLISHER REVIEWER \e
+    REVIEW_JSON SIGNATURE QUALIFICATION_JSON \-\-authority\-fd FD \e
+    \-\-accept\-provider\-usage\-without\-hard\-cap
+.EE
+.TP
+.B area51 commission protected\-revoke STATE ASSIGNMENT
+Revoke the saved activation. A bound active execution receives a stop
+request. Previously sent bytes remain subject to the provider's recipient
+controls. A new execution requires a fresh inference issuance and matching
+activation.
+.SH "SNAPSHOTS AND ENCRYPTED BACKUPS"
+In this section, uppercase names in commands stand for operator-selected
+paths, identifiers, or digests.
+Use an existing trusted parent and a new destination outside the installation,
+source checkout, and live Director state.
+Use synthetic data for qualification.
+.TP
+.B "area51 snapshot create STATE NEW_SNAPSHOT"
+Capture a consistent SQLite image of committed Director state.
+The command verifies the database and publishes the complete snapshot directory
+without replacing an existing destination.
+The directory is mode 0700 and contains
+.B snapshot.sqlite3
+and
+.BR snapshot.json ,
+both mode 0600.
+These files contain plaintext.
+A process interruption can leave a private
+.B .a51\-snapshot\-*
+staging directory.
+A directory sync error can be reported after the complete snapshot is visible.
+.TP
+.B "area51 snapshot verify SNAPSHOT"
+Check the manifest and exact database image.
+The capture and review image limit is 256 MiB.
+Review checks a 30-second copy deadline between operations, so an operating
+system call can still block beyond that deadline.
+The verified bytes are opened read-only in memory.
+For independent reviewer authentication, use
+.BR "snapshot verify\-signed" .
+.TP
+.B "area51 snapshot programs SNAPSHOT"
+Print the Programs and Cells in the snapshot.
+.TP
+.B "area51 snapshot mission SNAPSHOT PROGRAM [REVISION]"
+Write the exact stored Markdown, using the latest revision in that snapshot
+when REVISION is omitted.
+.TP
+.B "area51 snapshot archive SNAPSHOT PAGE REVISION"
+Write the exact Archive Markdown at the given page and revision.
+.TP
+.B "area51 snapshot artifact SNAPSHOT EXECUTION"
+Write the stored artifact bytes for the selected execution.
+Use a private destination for redirected output.
+For a typed repository artifact with provenance, use the signed recovery
+selector described below.
+.TP
+.B "area51 snapshot log SNAPSHOT [EXECUTION]"
+Write the snapshot Operations Log, with an optional execution filter.
+Treat redirected log content as private.
+.SS "Reviewer signing and sealed backup"
+Use a separately selected reviewer key and keep the detached signature outside
+the snapshot directory.
+To generate disposable test signing material, the synthetic command is
+.BR "area51 package keygen\-synthetic PRIVATE PUBLIC" .
+The reviewer retains the private key.
+Obtain the trusted public key independently of the snapshot and signature.
+.EX
+area51 snapshot sign\-synthetic SNAPSHOT REVIEWER_PRIVATE NEW_RECEIPT
+area51 snapshot verify\-signed SNAPSHOT REVIEWER_PUBLIC RECEIPT
+area51 snapshot verify\-signed SNAPSHOT REVIEWER_PUBLIC RECEIPT \e
+    mission PROGRAM REVISION
+.EE
+.PP
+Signing validates the exact image.
+Signed verification checks the detached manifest signature, database bytes,
+and recorded Director origin where present.
+Without a trailing selector,
+.B "verify\-signed"
+and
+.B "verify\-sealed"
+perform
+.BR verify .
+They also accept
+.BR programs ,
+.BR mission ,
+.BR archive ,
+.BR artifact ,
+and
+.B log
+with the selector arguments shown above, omitting SNAPSHOT.
+.TP
+.B "area51 snapshot seal\-synthetic SNAPSHOT REVIEWER_PUBLIC RECEIPT NEW_KEY NEW_BACKUP"
+Validate the signed snapshot and seal it with a fresh AES-256-GCM recovery key.
+Choose new names in separate existing non-nested directories.
+The command publishes the private mode-0600 key first, then the ciphertext,
+using no-replace writes.
+Save the printed ciphertext SHA-256 through an independent channel.
+The plaintext source snapshot and detached receipt remain in their original
+locations.
+.TP
+.B "area51 snapshot verify\-sealed BACKUP REVIEWER_PUBLIC KEY SHA256 [SELECTOR [ARG ...]]"
+Verify the exact ciphertext selected by a 64-character lowercase hexadecimal
+SHA-256 from independent custody, open it with the private recovery key, and
+verify the inner reviewer signature and SQLite image.
+The ciphertext exposes its format and length.
+A seal or review can require multiple copies in memory, and host swap or crash
+dumps can retain plaintext.
+If a write fails after the key has been published, inspect both selected names.
+A new unused key can be present without ciphertext.
+If the parent sync fails after publication, complete ciphertext can be present.
+Retry with fresh names and keep the previous verified generation until the
+successor passes.
+.SS "Volatile synthetic capture with an independent reviewer"
+The volatile commands exercise the same sealed format while keeping the
+intermediate SQLite image in memory.
+Use distinct dedicated nonroot capture and reviewer UIDs in the same host
+credential namespace.
+Authorize the reviewer for the complete snapshot.
+Provision both processes with an independently selected copy of the expected
+reviewer public key.
+Keep its private key with the reviewer.
+Select a new absolute socket path in a canonical reviewer-owned directory with
+mode 0750 and group traversal for the capture UID.
+.PP
+Under the capture account, run
+.B "area51 director status STATE"
+and confirm the service UID.
+Use the displayed 32 lowercase hexadecimal Director identity as DIRECTOR_HEX.
+Start the one-shot reviewer under its own UID before running the capture under
+the separate capture UID.
+.EX
+area51 snapshot review\-volatile\-synthetic SOCKET CAPTURE_UID REVIEWER_UID \e
+    DIRECTOR_HEX REVIEWER_PUBLIC REVIEWER_PRIVATE
+area51 snapshot capture\-volatile\-synthetic STATE SOCKET CAPTURE_UID \e
+    REVIEWER_UID REVIEWER_PUBLIC NEW_KEY NEW_BACKUP
+.EE
+.PP
+Both services verify the connected peer UID.
+Before opening the live database, the capture service requires a fresh
+Director-bound proof signed by the selected reviewer key.
+The reviewer then validates the exact in-memory image and signs its manifest.
+Only after verifying that signature does the capture service publish the new
+key and ciphertext.
+Use
+.B "snapshot verify\-sealed"
+to verify or recover this backup.
+Operational service identities, storage custody, and the host's memory and
+crash handling require independent qualification.
+.SH "RECOVERY AND RETENTION"
+Choose a new private recovery destination outside the installation, source
+checkout, Director state, and snapshot directory.
+Signed plaintext and sealed reviews accept the same three inert recovery
+selectors.
+The recovery files are plaintext, and have no live admission or launch
+authority.
+Keep the authenticated original or sealed backup for rechecking provenance.
+.TP
+.B "recover\-artifact EXECUTION NEW_DIRECTORY"
+Export an ordinary artifact as
+.B artifact.bin
+and
+.BR recovery.json .
+The descriptor records the exact execution, Assignment, source revision,
+artifact digest and size, Cell restrictions, and snapshot and reviewer
+fingerprints.
+.TP
+.B "recover\-repository\-artifact EXECUTION NEW_DIRECTORY"
+Export one successfully completed typed repository artifact as
+.B artifact.bin
+and
+.BR recovery.json .
+The descriptor binds the checkout-relative file and revision, expected base
+digest, canonical capsule digest and Cell restrictions.
+Recovery also checks the acknowledged source receipts.
+.TP
+.B "recover\-knowledge PROGRAM MISSION_REVISION PAGE ARCHIVE_REVISION NEW_DIRECTORY"
+Export
+.BR mission.md ,
+.BR archive.md ,
+and
+.BR recovery.json
+for explicit revisions within one Program.
+The descriptor records the two digests, the Archive's original
+classification and restrictions, and accepted proposal provenance when present.
+.PP
+For example, recover an exact old artifact or a pair of approved knowledge
+revisions from a backup without consulting current live state.
+.EX
+area51 snapshot verify\-signed SNAPSHOT REVIEWER_PUBLIC RECEIPT \e
+    recover\-artifact EXECUTION NEW_DIRECTORY
+area51 snapshot verify\-sealed BACKUP REVIEWER_PUBLIC KEY SHA256 \e
+    recover\-repository\-artifact EXECUTION NEW_DIRECTORY
+area51 snapshot verify\-sealed BACKUP REVIEWER_PUBLIC KEY SHA256 \e
+    recover\-knowledge PROGRAM MISSION_REVISION PAGE ARCHIVE_REVISION \e
+    NEW_DIRECTORY
+.EE
+.PP
+Exports use a private staging directory and publish to the new destination as
+a complete directory.
+Ordinary pre-publication failures leave the destination absent.
+An interruption can leave a private plaintext staging directory.
+A parent sync error can be reported after a complete export is visible.
+.TP
+.B "area51 recover STATE"
+Reconcile abandoned execution and Assembly scratch from the initialized live
+state's own ledger and lease records.
+Active leases are preserved.
+This command is for verifying teardown and reclaiming known scratch after a
+crash, rather than importing a snapshot.
+Use a fresh Commission for a new execution.
+.SS "Repository recovery witness"
+Select the exact sealed backup, reviewer public key, ciphertext digest,
+repository execution, and new private witness file.
+Use a separate trusted custody attestor to review and sign the witness.
+.EX
+area51 snapshot verify\-sealed BACKUP REVIEWER_PUBLIC KEY SHA256 \e
+    witness\-repository\-artifact EXECUTION NEW_WITNESS
+area51 snapshot sign\-recovery\-witness WITNESS ATTESTOR_PRIVATE \e
+    ATTESTOR_PUBLIC NEW_SIGNATURE
+area51 snapshot verify\-recovery\-witness BACKUP SHA256 EXECUTION \e
+    REVIEWER_PUBLIC ATTESTOR_PUBLIC WITNESS SIGNATURE
+.EE
+.PP
+Witness creation checks the recovery in memory and records the ciphertext,
+source manifest, snapshot reviewer, execution, artifact and recovery
+descriptor digests.
+The verifier can keep the recovery key offline.
+It authenticates the detached custody signature, matches the independently
+selected reviewer, attestor, execution and ciphertext digest, and hashes the
+exact backup bytes.
+The attestor's key can sign a constructed record.
+Assess that custodian's procedure separately.
+Protect the witness and signature as private evidence because hashes can
+reveal information about known content.
+.SS "Rotation and recovery decisions"
+Identify the capture service, full-image reviewer, ciphertext custodian and
+separate key custodian.
+Record the agreed storage location, owner, retention period, and disposition
+for each ciphertext, key, plaintext snapshot, recovery export and witness.
+Select one known artifact and exact mission and Archive revisions for a
+recovery rehearsal.
+Retain expected byte and provenance digests independently.
+.IP 1. 4
+Seal a successor with a fresh key.
+Check both generations against their separately recorded digests and keys.
+Try the previous authentic ciphertext under the successor's selected digest
+and verify that the attempted recovery produces no output.
+.IP 2. 4
+Recover the selected revisions and artifact into new private destinations.
+Compare exact output, source and Cell provenance with the expected records.
+Record results and digests without putting the recovered private content or
+any secret into the review packet.
+.IP 3. 4
+Retain a verified predecessor until the successor passes.
+Account for backups, snapshots, swap, crash dumps, staging files and offline
+copies before recording retirement.
+Retirement records removal from the selected custody inventory.
+Physical erasure depends on the storage system.
+.PP
+The supported recovery surface is read-only inspection and inert export.
+Operational retention choices, live data handling and protected deployment
+remain separate Director decisions.
+.SH "SYNTHETIC DEPLOYMENT HANDOFF"
+Use a publisher-signed installed package and publisher and reviewer public keys
+selected independently of the package.
+Keep the separate reviewer private key with its custodian.
+Use dedicated private Director state.
+Check each required profile on the installed host.
+.EX
+area51 conformance record STATE native
+area51 conformance record STATE codex
+area51 conformance record STATE assembly
+area51 conformance status STATE native
+area51 admission STATE native
+.EE
+.PP
+The last two commands accept
+.B codex
+or
+.B assembly
+as alternate profiles.
+A synthetic record is expected to fail protected admission.
+Save private conformance and review output with its exact package evidence.
+.EX
+area51 handoff preview STATE PUBLISHER_PUBLIC REVIEWER_PUBLIC > REVIEW
+area51 handoff sign\-synthetic REVIEWER_PRIVATE REVIEW NEW_SIGNATURE
+area51 handoff verify STATE PUBLISHER_PUBLIC REVIEWER_PUBLIC REVIEW SIGNATURE
+area51 handoff approve STATE PROFILE PUBLISHER_PUBLIC REVIEWER_PUBLIC \e
+    REVIEW SIGNATURE
+area51 handoff verify\-approval STATE PROFILE PUBLISHER_PUBLIC \e
+    REVIEWER_PUBLIC REVIEW SIGNATURE
+.EE
+.PP
+The exact preview binds the Director identity, selected publisher and
+reviewer keys, installed package and current conformance.
+Check it before signing.
+The signing command requires the expected reviewer key.
+Approval binds one profile and expires after one hour.
+Regenerate the review when its bound deployment or evidence changes.
+The approval is synthetic.
+.SS "Native candidate rehearsal"
+Use this workflow only where the installed release includes the fixed Native
+qualification rehearsal.
+.EX
+area51 handoff candidate record STATE
+area51 handoff candidate preview STATE PUBLISHER_PUBLIC REVIEWER_PUBLIC \e
+    > CANDIDATE_REVIEW
+area51 handoff candidate sign REVIEWER_PRIVATE CANDIDATE_REVIEW NEW_SIGNATURE
+area51 handoff candidate approve STATE PUBLISHER_PUBLIC REVIEWER_PUBLIC \e
+    CANDIDATE_REVIEW SIGNATURE
+area51 handoff candidate run STATE PUBLISHER_PUBLIC REVIEWER_PUBLIC \e
+    CANDIDATE_REVIEW SIGNATURE
+area51 handoff candidate revoke STATE
+.EE
+.PP
+The candidate runs the fixed synthetic workload in fresh private state with
+a deterministic local provider.
+A reapproval is a fresh issuance.
+Revocation removes the selected candidate approval after obtaining the
+Director lock.
+A holder of that lock can finish its current operation first.
+Record the separate candidate result with the reviewed evidence.
+.SS "Verify archived evidence"
+Archived verification is available after uninstall.
+The archived handoff checks the publisher receipt, retained exact profile
+records and independent reviewer signature.
+The package variant additionally authenticates the archive bytes.
+The paired synthetic variant requires a matching reviewed source and policy
+for Linux x86-64 and Apple silicon.
+Retain each host's recorded phase and exit status and inspect its underlying
+logs.
+.EX
+area51 handoff verify\-archived HANDOFF_DIR PUBLISHER_PUBLIC REVIEWER_PUBLIC
+area51 handoff verify\-archived\-package HANDOFF_DIR ARCHIVE \e
+    PUBLISHER_PUBLIC REVIEWER_PUBLIC
+area51 handoff verify\-archived\-pair \e
+    LINUX_HANDOFF LINUX_ARCHIVE LINUX_PUBLISHER LINUX_REVIEWER \e
+    MACOS_HANDOFF MACOS_ARCHIVE MACOS_PUBLISHER MACOS_REVIEWER
+area51 package verify\-protected\-pair SOURCE_SHA256 \e
+    LINUX_PROTECTED_EVIDENCE LINUX_PUBLISHER LINUX_RELEASE_SHA256 \e
+    MACOS_PROTECTED_EVIDENCE MACOS_PUBLISHER MACOS_RELEASE_SHA256
+.EE
+.PP
+Supply the paired protected rehearsal pins from each publisher's independent
+review channel.
+A single retained protected archive can also be verified from its signed
+initial release receipt.
+.EX
+area51 package verify\-protected PUBLISHER_PUBLIC RELEASE_METADATA \e
+    SIGNATURE ARCHIVE SOURCE_SHA256 REVIEWED_RELEASE_SHA256 \e
+    [ACTIVE_PREFIX ACTIVE_RELEASE_SHA256]
+.EE
+.PP
+Omit the final pair for an initial release.
+For an upgrade, supply the current protected prefix and independently
+reviewed active receipt digest to check the predecessor.
+.PP
+Review actual source and build fingerprints, both archive families, current
+host/profile checks, lifecycle and negative observations, and known
+qualification gaps.
+Record the exact source, four archive digests, policy, evidence paths, reviewer,
+date and verdict.
+Synthetic handoff and rehearsal archives do not grant operational activation.
+Before protected use, separately review trusted binaries and configuration,
+provision dedicated service identities and storage, revoke obsolete bootstrap
+access, and independently verify actual conformance.
+.SH "PROTECTED NATIVE DEPLOYMENT AND AUTHORITY"
+Protected commissioning requires a qualified installed deployment, a current
+independent authority, and explicit Director approvals scoped to the exact
+Assignment and inference recipient.
+A diagnostic, archived release, synthetic rehearsal, or snapshot supplies no
+such activation.
+.SS "Inspect the installed deployment"
+Run the package diagnostic from a trusted verifier.
+Run the admission diagnostics from the intended installed protected executable.
+Select the publisher key and SHA-256 of the reviewed
+.B .area51\-release
+bytes independently of the installation.
+.EX
+area51 package verify\-installed\-protected PUBLISHER_PUBLIC ABSOLUTE_PREFIX \e
+    REVIEWED_RELEASE_SHA256
+area51 admission verify\-runtime PUBLISHER_PUBLIC REVIEWED_RELEASE_SHA256
+area51 admission qualification\-input PUBLISHER_PUBLIC REVIEWED_RELEASE_SHA256
+.EE
+.PP
+The qualification input reports current runtime binding, clocks, local
+network scope and required checks.
+It makes no pass claims.
+The independent authority still reviews the authorized route and current
+network and resolver policy.
+Record observed checks only after actually running the host tests.
+Use the trusted reviewer and current network scope and authority epoch to
+produce the exact deployment review.
+.EX
+area51 admission preview\-deployment STATE PUBLISHER_PUBLIC REVIEWER_PUBLIC \e
+    REVIEWED_RELEASE_SHA256 QUALIFICATION NETWORK_SCOPE_SHA256 EPOCH
+area51 admission verify\-deployment STATE PUBLISHER_PUBLIC REVIEWER_PUBLIC \e
+    REVIEW SIGNATURE QUALIFICATION [ASSIGNMENT INFERENCE_APPROVAL [EXECUTION]] \e
+    [\-\-authority\-fd DESCRIPTOR]
+.EE
+.PP
+The deployment review and Native qualification use compact UTF-8 JSON
+terminated by a newline.
+The deployment signature is 64 raw Ed25519 bytes.
+The signer signs the ASCII text
+.B "AREA51 protected Native deployment review v1"
+followed by a NUL byte and the exact canonical review line.
+The review binds the Director, service UID, policy, keys, publisher receipt,
+qualification, network scope, and epoch.
+If Assignment and inference approval IDs are supplied, verification also
+checks the exact activation.
+The optional execution identifies an active execution; without it the
+verifier requires an unused approval when checking activation.
+Use the inherited descriptor option to exercise the supervisor's channel.
+.SS "One-shot independent authority issuer"
+For an operator-driven diagnostic pass a raw 32-byte Ed25519 public key and
+both independently selected digests.
+The probe writes one JSON challenge and reads the independently approved
+response.
+.EX
+area51 admission authority\-probe AUTHORITY_PUBLIC DEPLOYMENT_SHA256 \e
+    NETWORK_SCOPE_SHA256
+area51 authority issue ABSOLUTE_CUSTODIAN_DIRECTORY
+.EE
+.PP
+The issuer is a one-shot command for exact commissioning challenges.
+A trusted supervisor relays one newline-terminated challenge to standard
+input.
+Before exec, set standard output to the exclusive write end of a dedicated
+pipe already configured with
+.BR O_NONBLOCK .
+The command rejects a terminal, regular file, socket or blocking pipe used as
+its output.
+The separate custodian owns a mode-0700 directory with singly linked regular
+files mode 0600.
+.TP
+.B policy.json
+Use purpose
+.BR protected\-native\-authority\-policy\-v1 ,
+Boolean
+.BR active ,
+a positive
+.BR epoch ,
+Unix second
+.BR valid_until ,
+and lowercase hexadecimal
+.BR deployment_sha256 ,
+.B network_scope_sha256
+and
+.BR reviewer_key_sha256 .
+The last digest is SHA-256 of the raw 32-byte reviewer public key.
+.TP
+.B approval.json
+Use purpose
+.BR protected\-native\-authority\-approval\-v1 ,
+current
+.BR epoch ,
+Unix seconds
+.B approved_at
+and
+.BR expires_at ,
+and the exact reviewed
+.B challenge
+object.
+The approval interval is at most 120 seconds.
+.TP
+.B reviewer.pkcs8
+The matching Ed25519 private key in PKCS#8 format remains in the custodian's
+protected storage.
+.PP
+Treat the received challenge as a claim.
+Independently check deployment, network policy, approved disclosure, epoch,
+nonce, operation boundary and payload digest before authorizing the exact
+challenge.
+The supported commissioning boundaries are
+.BR worker\-start ,
+.BR inference ,
+and
+.BR publication .
+They bind the exact inference recipient review, outbound request body and
+artifact bytes respectively.
+Do not answer without current verified evidence.
+.PP
+A writer changing custody records takes an exclusive
+.BR flock (2)
+on the same directory descriptor and holds it through replacement or removal
+and directory sync.
+The issuer acquires that lock without waiting, reserves a durable
+.B used\-NONCE
+marker, and rechecks approval before attempting the bounded atomic output.
+Backpressure has at most two seconds of write retry time.
+Preserve markers across restarts.
+A consumed nonce requires a fresh reviewed challenge even if signing or
+output failed.
+Custody records, key, current epoch and replay markers need a restore domain
+independent of the deployment and Director state.
+.PP
+The v1 response consists of an integer
+.B epoch
+and a lowercase hexadecimal Ed25519
+.B signature
+in one newline-terminated JSON record.
+The signed bytes are the ASCII text
+.B "AREA51 deployment authority response v1" ,
+a NUL byte, the exact challenge line including its newline, and the positive
+decimal epoch followed by a newline.
+The verifier checks the live response under its freshness and clock-continuity
+bound.
+The issuer's commissioning policy is separate from serving a generic
+diagnostic probe.
+.PP
+After deployment verification, use PROTECTED NATIVE RECIPIENT AND ACTIVATION
+for the Assignment, recipient, and Director reviews. Apply the reviewed
+epoch and restore policy after interruption. Keep evidence of protected
+admission, operational backup custody and protected data handling tied to
+the actual deployment.
+.SH RELEASE AND INSTALLER TOOLS
+.SS Source builds and qualification
+.TP
+.B ./build.sh [\-\-assembly\-compiler] [\-\-codex\-contractor] [\-\-package|\-\-package\-protected|\-\-package\-all]
+Build the verified local runtime and requested payloads. Linux selects
+Clang from the host and supports
+.B CC_LINUX
+as an explicit compiler override. The script provisions its pinned Rust
+toolchain when needed.
+.TP
+.B bash ops/package-synthetic.sh source-id
+Print the reviewed source inventory SHA\-256.
+.TP
+.B bash ops/package-synthetic.sh source-inventory
+Print the exact reviewed file list and per-file digests.
+.TP
+.B bash ops/package-synthetic.sh pack-build|pack-build-protected build-stage output-directory source-sha256
+Package a vetted build stage into its ordinary or protected archive
+format and write the associated metadata. Normally invoke
+.BR build.sh .
+.TP
+.B bash ops/qualify-synthetic.sh source-sha256 new-evidence-directory [\-\-with-protected-rehearsal]
+Build and verify the exact source, run the installed synthetic tests,
+and write the raw results and archive evidence. The optional rehearsal
+uses a separate synthetic protected-format installation.
+.TP
+.B bash ops/qualify-pair.sh freeze source-sha256 new-directory
+Seal an exact portable source transfer for matching Linux and Mac runs.
+.TP
+.B bash ops/qualify-pair.sh run source-sha256 transfer-sha256 archive new-run-directory [build-target-directory]
+Check the source archive and run the qualification locally. An optional
+existing owned cache needs exclusive use on that host.
+.TP
+.B bash ops/qualify-pair.sh verify source-sha256 trusted-verifier linux-run macos-run review-pins new-record-directory
+Verify retained terminal outcomes and signed archive families against
+separately selected public keys and receipt pins.
+.SS Publisher and package commands
+.TP
+.B area51 package keygen-synthetic new-private-key new-public-key
+Generate a disposable Ed25519 synthetic publisher key pair. Use owner-only
+locations.
+.TP
+.B area51 package sign-synthetic private-key release-metadata new-signature
+Sign exact synthetic release metadata.
+.TP
+.B area51 package sequence-synthetic build-metadata sequence previous-release-or-dash new-metadata
+Assign a higher sequence to a reviewed build and bind the active
+predecessor metadata digest. Use a single dash for an initial release.
+.TP
+.B area51 package verify-synthetic public-key metadata signature archive source-sha256 [active-prefix]
+Verify the selected publisher, signature, source, archive, and optional
+installed predecessor before extraction. Prints the authenticated
+inventory digest.
+.TP
+.B area51 package sequence-protected build-metadata sequence active-prefix public-key active-release-sha256 new-metadata
+Bind protected successor metadata to an independently pinned active
+release and a higher sequence before separate publisher signing.
+.TP
+.B area51 package verify-protected public-key metadata signature archive source-sha256 reviewed-release-sha256 [active-prefix active-release-sha256]
+Verify the exact protected publisher receipt and archive. A successor
+also requires the active prefix and predecessor release pin.
+.TP
+.B area51 package verify-installed-protected public-key prefix reviewed-release-sha256
+Verify the publisher receipt and full installed inventory of a
+protected-format prefix.
+.TP
+.B area51 package verify-protected-pair source-sha256 linux-evidence linux-public-key linux-release-sha256 macos-evidence macos-public-key macos-release-sha256
+Authenticate the retained Linux and Apple-silicon protected-format
+archives for the same source.
+.TP
+.B area51 package stage-synthetic|stage-protected, activate-synthetic|activate-protected
+These installer phases authenticate and stage the publisher receipt
+then activate the staged directory with the matching policy. Use the
+installer workflows below to coordinate preflight, safe archive
+extraction, generation locks, and atomic activation.
+.SS Installers and upgrades
+.TP
+.B bash ops/package-synthetic.sh install archive new-prefix archive-sha256 source-sha256
+Install a synthetic archive from explicitly trusted archive and source
+digests. Prefer signed installation for updates.
+.TP
+.B bash ops/package-synthetic.sh install-signed archive new-prefix trusted-verifier public-key metadata signature source-sha256
+Authenticate a fresh synthetic release. Each prefix has its own
+verified package inventory and publisher receipt.
+.TP
+.B bash ops/package-synthetic.sh upgrade-signed archive prefix trusted-verifier public-key new-metadata new-signature new-source-sha256 active-source-sha256
+Verify the exact active predecessor and atomically exchange the staged
+successor. Finish active managed runs first. Preserve the separate
+Director state, then rerun
+.B area51 init
+and profile qualification as appropriate.
+.TP
+.B bash ops/package-synthetic.sh install-protected-signed archive new-prefix trusted-verifier public-key metadata signature source-sha256 release-sha256
+Install a reviewed protected-format receipt and archive in a new prefix.
+Deployment qualification and Director activation are separate operations.
+.TP
+.B bash ops/package-synthetic.sh upgrade-protected-signed archive prefix trusted-verifier public-key metadata signature source-sha256 new-release-sha256 active-release-sha256
+Upgrade an authenticated protected-format installation from its exact
+current receipt. Reverify its deployment and qualification afterward.
+.TP
+.B bash ops/package-synthetic.sh verify prefix source-sha256
+Check an ordinary installed prefix against its exact inventory and
+source identity.
+.TP
+.B bash ops/package-synthetic.sh uninstall prefix source-sha256
+After stopping managed workers, verify and remove the synthetic
+installation. Keep the Director state and profile store in their
+separate directories.
+.SH DIAGNOSTIC FIXTURES
+The
+.B area51 poc
+subcommands exercise the review, broker, provider, guest, and recovery paths.
+Use a disposable synthetic state or ledger containing only the expected
+fixture Assignments and artifacts. Some fixtures start, stop, or deliberately
+terminate workers and write approvals, artifacts, usage, or recovery records.
+They provide evidence for the checks they report. They do not qualify a
+protected deployment.
+.PP
+.I BUNDLE
+denotes the runtime directory containing the pinned libkrun libraries and the
+payload selected by the fixture.
+.I WORKER
+denotes the matching vetted static Linux guest worker.
+.I STATE
+denotes a verified Director state, and
+.I LEDGER
+denotes a private fixture ledger directory.
+.I ASSIGNMENT
+and
+.I EXECUTION
+are numeric identifiers, with distinct meanings.
+.I REVIEW
+denotes the exact saved preview for the corresponding command.
+Commands prefixed with
+.B __
+are internal process entry points and are not operator commands.
+.SS Runtime and isolation
+.TP
+.BI "area51 poc runtime " BUNDLE
+Validate the pinned native API configuration and inherited descriptor
+cleanup. This preflight does not boot a guest.
+.TP
+.B area51 poc confinement-capabilities
+Report the prerequisites and local facility checks for VMM confinement.
+.TP
+.BI "area51 poc confinement " "BUNDLE WORKER"
+Exercise VMM filesystem confinement with disposable host-only canaries.
+.TP
+.B area51 poc measure-native
+Measure first, serial, and overlapping fresh Native workers on the verified
+installed runtime. Emit JSON Lines measurements and verify scratch cleanup.
+.TP
+.BI "area51 poc guest-principal " "BUNDLE WORKER"
+Check distinct in-guest users and their files and sockets, cross-use denial,
+absence of inherited broker descriptors, and removal of the discovery socket.
+.TP
+.BI "area51 poc mission-boundary " "BUNDLE WORKER"
+Compare two synthetic Programs that differ in private mission bytes.
+Check that the worker capsules, Archive observations, and loopback inference
+requests remain unchanged.
+.TP
+.BI "area51 poc credential-boundary " "STATE BUNDLE WORKER"
+Check that a confined worker cannot reach a disposable credential canary.
+.TP
+.BI "area51 poc crash " "BUNDLE WORKER"
+Crash the fixture Director and observe VMM exit.
+.TP
+.BI "area51 poc recovery-probe " "STATE BUNDLE WORKER"
+Start with an empty synthetic worker-runs directory. Exercise crash
+recovery while preserving active worker leases, an unrecognized entry,
+and the target of a symlink canary.
+.TP
+.BI "area51 poc program-capacity-crash " "STATE ASSIGNMENT BUNDLE WORKER"
+Require the selected Assignment's Program to have a worker limit of one.
+Crash its fixture Director and verify that the surviving lease remains
+charged until recovery can free it.
+.PP
+The
+.B app-sandbox
+fixture exists only on macOS.
+.SS Legacy standalone proof
+.TP
+.B area51 poc preview
+Print the fixed synthetic capsules and grants for review.
+.TP
+.BI "area51 poc approve " "LEDGER REVIEW"
+Compare the supplied file byte for byte against
+.BR "poc preview" .
+Store the exact fixture approvals, Commission grant, Archive fixtures,
+and lineage limit.
+.TP
+.BI "area51 poc run " "BUNDLE WORKER"
+Run the standalone isolation and deterministic Native workflow without a
+persistent ledger.
+.TP
+.BI "area51 poc run " "BUNDLE WORKER" " \-\-ledger " LEDGER
+Use the exact fixture approvals to run the standalone proof with a persistent
+ledger. Prepare that ledger with
+.B "poc preview"
+and
+.BR "poc approve" .
+.TP
+.BI "area51 poc managed-run " "STATE BUNDLE WORKER"
+Run the built-in fixture with registered Director scratch and managed recovery.
+.TP
+.BI "area51 poc disclosures " LEDGER
+Print fixture capsule sends, acknowledgements, and execution lineage.
+.TP
+.BI "area51 poc artifacts " LEDGER
+Print the verified legacy fixture artifacts and their recorded restrictions.
+.TP
+.BI "area51 poc organization " LEDGER
+Print the Programs, Cells, and Assignment placement in the ledger.
+.SS Legacy checkpoint, Archive, and Clearance proofs
+.TP
+.BI "area51 poc checkpoint-capture " "LEDGER BUNDLE WORKER"
+Run the fixed capture fixture and seal its checkpoint after guest teardown.
+.TP
+.BI "area51 poc checkpoint-preview " "LEDGER SOURCE-EXECUTION"
+Print the exact review for the sealed checkpoint.
+.TP
+.BI "area51 poc checkpoint-approve " "LEDGER SOURCE-EXECUTION REVIEW"
+Record the exact reviewed one-use checkpoint approval.
+.TP
+.BI "area51 poc checkpoint-resume " "LEDGER BUNDLE WORKER SOURCE-EXECUTION"
+Consume the approved checkpoint in a fresh fixture guest and publish the
+verified completed artifact.
+.TP
+.BI "area51 poc checkpoints " LEDGER
+List fixture checkpoints and their sealed, restored, and completion status.
+.TP
+.BI "area51 poc archive " LEDGER
+List fixture Archive revisions.
+.TP
+.BI "area51 poc archive-disclosures " LEDGER
+List attempted and acknowledged Archive disclosures.
+.TP
+.BI "area51 poc archive-review " "LEDGER PROPOSAL-ID"
+Print the exact synthetic Archive proposal review.
+.TP
+.BI "area51 poc archive-accept " "LEDGER PROPOSAL-ID REVIEW"
+Accept the reviewed fixture proposal as a new Archive revision.
+.TP
+.BI "area51 poc archive-browser " STATE
+Exercise the synthetic loopback browser and Archive authorization boundary.
+.TP
+.BI "area51 poc release-preview " [severity]
+Print the fixed cross-Cell release preview. The literal
+.B severity
+selects the other built-in source instead of the default.
+.TP
+.BI "area51 poc release-approve " "LEDGER REVIEW " [severity]
+Approve the exact preview for the selected fixed release.
+.TP
+.BI "area51 poc releases " LEDGER
+List release attempts, receipts, and exposure-limit denials.
+.TP
+.BI "area51 poc exposure-probe " "LEDGER BUNDLE WORKER"
+Exercise the cumulative Cell exposure limit across attempts and replacement
+executions in the reviewed synthetic lineage.
+.SS Legacy isolated Assembly proofs
+.TP
+.BI "area51 poc assembly-preview " "LEDGER [\-\-compile] EXECUTION..."
+Print the exact manifest for one to three distinct completed executions.
+With
+.BR \-\-compile ,
+select the Clamp, Invert, and Severity artifacts in that order.
+.TP
+.BI "area51 poc assembly-approve " "LEDGER REVIEW [\-\-compile] EXECUTION..."
+Approve the exact recomputed manifest.
+.TP
+.BI "area51 poc assembly-stage " "LEDGER BUNDLE WORKER [\-\-compile] EXECUTION..."
+Use the approved manifest to stage and verify the selected bytes in a fresh
+guest. The compile variant uses the installed compiler payload and fixed
+acceptance driver. Place
+.B \-\-compile
+before the execution IDs.
+.TP
+.BI "area51 poc assemblies " LEDGER
+List recorded legacy Assembly manifests and their outcomes.
+.TP
+.BI "area51 poc assembly-crash " "STATE CLAMP-EXECUTION INVERT-EXECUTION SEVERITY-EXECUTION"
+Exercise recovery of an approved managed Assembly run when its fixture
+Director crashes before staging.
+.SS Managed Native proofs
+.TP
+.BI "area51 poc information-request " "STATE ASSIGNMENT"
+Run the reviewed fixture that records a structured information request.
+.TP
+.BI "area51 poc managed-archive-search " "STATE ASSIGNMENT"
+Check scoped Archive search and denial of excluded revision information.
+.TP
+.BI "area51 poc managed-native-partial-receipt " "STATE ASSIGNMENT"
+Hold a managed worker at an incomplete synthetic capsule receipt so a
+test supervisor can verify that revocation interrupts it.
+.TP
+.BI "area51 poc managed-artifact-hardlink " "STATE ASSIGNMENT"
+Exercise rejection of a guest output represented by a hard link.
+.TP
+.BI "area51 poc managed-tool-injection " "STATE ASSIGNMENT"
+Exercise the broker's denial of unapproved tools against synthetic fixture
+input.
+.TP
+.BI "area51 poc commission-gated " "STATE ASSIGNMENT GATE"
+Launch the reviewed synthetic root worker and wait at the fixture gate
+until the gate path exists or the bounded wait ends.
+.TP
+.BI "area51 poc commission-child-gated " "STATE ASSIGNMENT GATE"
+Run the exact reviewed Commission and gate its separately isolated child.
+.TP
+.BI "area51 poc commission-archive-gated " "STATE ASSIGNMENT GATE"
+Gate the fixture's first matching Archive reservation so the supervisor can
+check authorization while delivery is pending.
+.TP
+.BI "area51 poc checkpoint-resume-gated " "STATE SOURCE-EXECUTION GATE"
+Reserve the exact managed checkpoint resume and gate the replacement before
+sending the checkpoint bytes.
+.TP
+.BI "area51 poc repository-native " "STATE ASSIGNMENT REPLACEMENT [\-\-child CHILD-ASSIGNMENT]"
+Rehearse the exact reviewed synthetic repository Assignment with a selected
+replacement file and no provider.
+.B \-\-child
+selects the separately reviewed child check.
+.TP
+.BI "area51 poc protected-native " "PUBLISHER-KEY REVIEWED-RELEASE-SHA256"
+Run the disposable protected-package rehearsal on the specified verified
+release using synthetic inputs and loopback inference.
+.TP
+.BI "area51 poc sign-protected-rehearsal " "ARCHIVE RELEASE-METADATA NEW-EVIDENCE-DIRECTORY"
+Verify the initial protected-format archive and release metadata and publish
+a disposable synthetic publisher public key and signature for rehearsal.
+This grants no deployment authority.
+.SS Responses and authentication proofs
+.TP
+.BI "area51 poc responses " "BUNDLE WORKER"
+Exercise the Native Responses loop against deterministic loopback HTTPS,
+including cancellation and accounting.
+.TP
+.BI "area51 poc subscription " "BUNDLE WORKER [\-\-ledger LEDGER]"
+Exercise exact inference recipient approval, completion, cancellation,
+budget enforcement, and replay denial against a loopback TLS fixture.
+Unless
+.B \-\-ledger
+is given, use a disposable ledger.
+.TP
+.BI "area51 poc managed-inference " "STATE ASSIGNMENT"
+Run the installed managed Native synthetic inference fixture with exact
+recipient reviews and durable usage.
+.TP
+.BI "area51 poc managed-inference-request-limit " "STATE NATIVE-ASSIGNMENT CONTRACTOR-ASSIGNMENT"
+Exercise exhausted Program-wide request admission across reviewed Native
+and Contractor routes.
+.TP
+.BI "area51 poc managed-inference-token-limit " "STATE NATIVE-ASSIGNMENT CONTRACTOR-ASSIGNMENT"
+Exercise Program-wide confirmed and pending token admission across both
+routes.
+.TP
+.BI "area51 poc inference-usage " LEDGER
+Display the stored inference approvals and confirmed and unconfirmed usage.
+.TP
+.B area51 poc signin
+Exercise synthetic TLS code exchange, PKCE, callback state, issuer keys,
+identity, plan permission, and replay denial.
+.TP
+.B area51 poc model-catalog
+Exercise scoped model listing against a loopback fixture with synthetic
+profiles, including expired, disabled, and crossed account cases.
+.TP
+.B area51 poc oidc-discovery
+Fetch public OpenAI identity discovery and signing keys over HTTPS.
+This fixture uses the network and sends no account credential.
+.TP
+.B area51 poc credential-store
+Exercise the operating system credential adapter using disposable synthetic
+credentials.
+.TP
+.B area51 poc enrollment
+Exercise enrollment and profile selection against synthetic fixtures.
+.TP
+.B area51 poc refresh
+Exercise refresh and rotation using synthetic credentials and loopback TLS.
+.TP
+.B area51 poc signout
+Exercise profile sign-out and supported revocation handling with synthetic
+credentials.
+.TP
+.BI "area51 poc live-subscription-init " LEDGER
+Prepare the fixed synthetic live qualification capsule, Assignment 106.
+Use the corresponding
+.B "auth inference-preview"
+and
+.B "auth inference-approve"
+to review its exact live recipient.
+.TP
+.BI "area51 poc live-subscription-gate " "BUNDLE WORKER"
+Exercise the live qualification approval gate with synthetic fixtures.
+.TP
+.BI "area51 poc live-subscription " "BUNDLE WORKER LEDGER PROFILES PROFILE MODEL REQUESTS TOKENS" " \-\-accept-provider-usage-without-hard-cap"
+Run the fixed synthetic task against the selected real OpenAI subscription
+profile after exact recipient approval. Only use an explicitly authorized
+account and model. The fixture accepts a reviewed request limit of two
+or three. The confirmed token threshold is enforced locally, not as a
+provider-side hard usage or cost cap.
+.SS Contractor proofs
+.TP
+.BI "area51 poc codex-contractor " "BUNDLE WORKER"
+Run the pinned Codex Contractor fixture scenarios in a standalone guest.
+.TP
+.B area51 poc contractor-artifact-preview
+Print the exact synthetic Contractor artifact review.
+.TP
+.BI "area51 poc contractor-artifact-approve " "LEDGER REVIEW"
+Approve the exact fixed Contractor artifact fixture.
+.TP
+.BI "area51 poc contractor-artifact " "LEDGER BUNDLE WORKER"
+Run the approved Contractor fixture and verify artifact receipts.
+.TP
+.BI "area51 poc managed-contractor-responses " "STATE ASSIGNMENT"
+Exercise the reviewed Contractor Responses path with a loopback provider.
+.TP
+.BI "area51 poc managed-contractor-crossed " "STATE ASSIGNMENT"
+Require denial of a crossed Contractor file selector.
+.TP
+.BI "area51 poc managed-contractor-crossed-assembly " "STATE ASSIGNMENT"
+Exercise the crossed Contractor artifact denial while an Assembly operation
+overlaps.
+.TP
+.BI "area51 poc managed-contractor-gated " "STATE ASSIGNMENT GATE"
+Hold the reviewed Contractor fixture at a gate to verify stopping an
+active run.
+.TP
+.BI "area51 poc claude-preflight " "BUNDLE WORKER PINNED-CLAUDE PINNED-MUSL-LOADER"
+Verify the pinned Claude Code version and its private signed-out guest
+configuration. No Claude account is used.
+.TP
+.BI "area51 poc claude-read-scope " "BUNDLE WORKER PINNED-CLAUDE PINNED-MUSL-LOADER"
+Check that the guest Read operation returns only the selected synthetic file
+and denies an outside file without exposing its canary.
+.TP
+.BI "area51 poc claude-credential-read-denial " "BUNDLE WORKER PINNED-CLAUDE PINNED-MUSL-LOADER"
+Verify guest Read denials for synthetic credential paths despite a lower
+scope CLI allowance. No real credentials are used.
+.TP
+.BI "area51 poc claude-no-tools " "BUNDLE WORKER PINNED-CLAUDE PINNED-MUSL-LOADER"
+Verify that loopback receives neither tool nor MCP declarations and that
+fixture attempts at tool use are denied.
+.TP
+.BI "area51 poc claude-egress " "BUNDLE WORKER"
+Check the standalone synthetic broker's destination gate. The fixture
+admits the selected CONNECT authority and matching TLS server name at a
+host-selected test endpoint. It denies other destinations and mismatches.
+.TP
+.B area51 poc claude-managed-egress
+Check the host-controlled loopback relay in an installed managed guest.
+An expired lease prevents the dial. Revocation closes the approved socket
+without forwarding a response to the guest. This fixture runs on Linux and
+Apple silicon. It does not run Claude Code or contact an external provider.
+.TP
+.BI "area51 poc claude-proxy-preflight " "BUNDLE WORKER PINNED-CLAUDE PINNED-MUSL-LOADER"
+Verify that unmodified Claude Code in a standalone guest uses the reviewed
+proxy and sends the expected CONNECT and TLS ClientHello. This is a
+handshake check, not a completed session or sign-in.
+.TP
+.BI "area51 poc claude-managed-proxy " "PINNED-CLAUDE PINNED-MUSL-LOADER"
+Run unmodified Claude Code in the installed managed Linux guest against
+the fixed synthetic loopback TLS fixture. Check the encrypted relay and
+the exact response without using an account or the live provider.
+.TP
+.BI "area51 poc claude-managed-terminal " "[--director-tty]"
+Check a task-free synthetic terminal. The optional Linux controlling-terminal
+mode requires the fixed challenge printed by the command. No login code is
+accepted.
+.TP
+.BI "area51 poc claude-managed-login-help " "PINNED-CLAUDE PINNED-MUSL-LOADER"
+Check installed Linux guest policy enforcement and the unmodified CLI login
+help without using an account.
+.TP
+.BI "area51 poc claude-managed-login-prompt " "PINNED-CLAUDE PINNED-MUSL-LOADER"
+Verify that the unmodified CLI reaches its manual paste prompt while offline.
+No actual prompt bytes leave the guest.
+.TP
+.BI "area51 poc claude-managed-login-opener " "PINNED-CLAUDE PINNED-MUSL-LOADER"
+Diagnose the pinned CLI's offline opener invocation. The fixture neither
+opens a browser nor grants a connection.
+.TP
+.BI "area51 poc claude-managed-login-terminal " "PINNED-CLAUDE PINNED-MUSL-LOADER [--revoke]"
+Run the installed Linux offline rehearsal from a foreground controlling
+terminal. After a synthetic signed approval and a guest readiness receipt,
+type
+.B AREA51_SYNTHETIC_TERMINAL_INPUT
+and press Enter within two seconds. No characters are sent to Claude.
+.B --revoke
+stops the run at readiness and returns a nonzero status. Do not enter a
+credential or sign-in code.
+.TP
+.B area51 poc claude-browser-handoff
+Send a synthetic callback to the installed, pinned Claude Code runtime
+through the real microVM loopback forwarder. No browser, account or
+external provider is used.
+.TP
+.B area51 poc claude-policy-diagnostic
+Run the pinned Claude doctor command in a signed-out guest without
+provider access. Reject any positive remote-settings result.
+.TP
+.B area51 poc claude-idle-login
+Check that the guest can wait 45 seconds in a foreground terminal
+without a browser, an account or external provider traffic.
+.TP
+.B area51 poc claude-managed-post-login
+Run the installed Linux synthetic custody and policy rehearsal. Distinct
+guest users test the credential file, directory and inherited-descriptor
+boundaries. Only a fresh exact fixture receipt allows a fixed synthetic
+task marker. No provider, session credential or account is used.
+.SH FILES
+.TP
+.I $HOME/.area51
+Default Director state directory. An explicit state path allows a
+separate private test or operational state.
+.TP
+.I STATE/director.json
+Director identity binding for the selected local account and state
+directory.
+.TP
+.I STATE/disclosures.sqlite3
+Embedded Director ledger for approvals, disclosed revisions, Archive,
+artifacts, and operations records. Treat it as private Director data.
+.TP
+.I STATE/worker-runs/
+Task-scoped managed worker scratch. Recover abandoned runs using the
+verified lease workflow.
+.TP
+.I PREFIX/PACKAGE-MANIFEST
+Installed file inventory including source identity.
+.TP
+.IR PREFIX/.area51-release " and " PREFIX/.area51-release.sig
+Publisher receipt for a signed installation.
+.TP
+.I PREFIX_PARENT/.area51-generation.lock
+Managed worker and updater lease marker. Keep it with the installation
+parent.
+.TP
+.I PROFILE_DIRECTORY
+Explicit separate account-profile directory. Reusable credentials
+remain in the OS-protected storage for the Director account.
+.SH EXIT STATUS
+.B 0
+means the requested command completed successfully. A nonzero status
+reports refusal, failure, or an invalid invocation. For a managed job,
+read its execution status and Operations Log to distinguish completed,
+failed, expired, stopped, or teardown unconfirmed.
+.SH TROUBLESHOOTING
+.TP
+.B The Linux host cannot open KVM.
+Run
+.B area51 doctor --managed native
+in the same user session and environment that will run the worker.
+Verify hardware virtualization and the authorized user's device access.
+Keep the host's normal security controls enabled.
+.TP
+.B The package or active predecessor fails verification.
+Compare the exact source fingerprint, archive digest, publisher
+public key, and installed receipt with independently obtained pins.
+Use a fresh verified prefix when the predecessor cannot be established.
+.TP
+.B A review differs or an execution is denied.
+Generate and inspect the current exact review. Check the source
+revision, Cell, Director, recipient, expiration, package, and review
+type. A duplicate or crossed approval is rejected.
+.TP
+.B A worker is stopped, expired, or lost after Director termination.
+Check
+.B area51 status
+and
+.BR "area51 log" .
+Use
+.B area51 recover
+when the original process has exited to reconcile only the exact
+abandoned lease and scratch. Recheck the status before starting a
+fresh reviewed run.
+.TP
+.B An account is expired, denied, or unavailable.
+Use the explicitly selected profile and inspect
+.BR "area51 auth status" .
+Follow the supported refresh or reauthorization flow. Use the
+administrator-approved workspace and model destination for your
+qualification.
+.SH SEE ALSO
+.BR man (1),
+.BR bash (1),
+.BR chmod (1),
+.BR install (1),
+.BR sha256sum (1)
+.PP
+See
+.IR INSTALLATION.md ,
+.IR OPERATOR_RUNBOOK.md ,
+.IR AUTHENTICATION.md ,
+.IR PLATFORM_SUPPORT.md ,
+.IR BOOTSTRAP_HANDOFF.md ,
+and
+.I SECURITY_TEST_REPORT.md
+in the reviewed source tree for exact release evidence, platform
+requirements, and deployment decisions.
