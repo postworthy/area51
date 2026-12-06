@@ -77,12 +77,6 @@ From the same checkout, this smoke boots synthetic workers, exercises the local 
 
 Next, try **Three Locks**, a playable synthetic project that uses three Cells, controlled information exchange, and a separately reviewed integration. [Three Locks walkthrough](fixtures/three-locks/README.md)
 
-## Release note from the Director
-
-The paired Functional MVP passed signed installation, the Three Locks workflow, applicable isolation and authorization checks, and encrypted backup and recovery. Live evidence covers the qualified Linux Native and Codex paths and a bounded, reviewed Claude Contractor Assignment on Apple silicon. Those are specific qualified flows, not a claim that any existing subscription or arbitrary workload can be used inside a Contractor. [Functional MVP evidence and handoff](docs/FUNCTIONAL_MVP_HANDOFF.md)
-
-Use this milestone for small, non-sensitive work. **Protected production operation is disabled.** The memo is fiction, and AREA51 is not accredited to handle classified information. [Threat model and limits](THREAT_MODEL.md)
-
 [Operator runbook](OPERATOR_RUNBOOK.md) · [Linux manual](docs/man/man1/area51.1) · [Architecture](ARCHITECTURE.md) · [Platform support](PLATFORM_SUPPORT.md)
 
 <sub>END OF TRANSMISSION · Agents are disposable. Knowledge is persistent. Authority is enforced.</sub>
