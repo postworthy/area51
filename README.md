@@ -1,66 +1,88 @@
+<p align="center">
+  <img src="docs/branding/AREA51-logo.png" width="760" alt="AREA51 pixel-art wordmark with a UFO beam forming the second A">
+</p>
+
+<p align="center"><strong>Your mission. Their assignment.</strong><br>
+<sub>FILE A51-001 · DIRECTOR EYES ONLY · PUBLIC RELEASE COPY</sub><br>
+<a href="docs/branding/AREA51-logo-animated.gif">View the intercepted transmission</a></p>
+
 # AREA51
 
-![AREA51 pixel-art wordmark with a UFO beam forming the second A](docs/branding/AREA51-logo.png)
+> **Subject — We didn’t build the intelligence. We built the hangar.**
+>
+> The first mistake was assuming the alien intelligence would arrive in a saucer. It came in through an API. The second was giving it the keys to the whole facility.
+>
+> The revised protocol is simple. You keep the mission. Each operative gets an assignment. Nothing crosses a clearance line just because a model asks nicely.
 
-[Play the logo animation](docs/branding/AREA51-logo-animated.gif)
+**AREA51 is a mission-control harness for AI work.** Bring Codex, Claude, a model through OpenRouter, or an intelligence running on hardware you own. Use the **Agentic Director** to plan at the console, then send approved Assignments to isolated workers. Change the model without changing who has authority. Keep the mission, its records, and the final call in human hands.
 
-**Your mission. Their assignment.**
+## The Agentic Director
 
-AREA51 is a Rust harness for running independently isolated workers with narrowly scoped access. The current synthetic build supports a local Director terminal console, a Program and Cell catalog, Archive browsing, and tested native and contractor fixture runs on Linux x86-64 and Apple silicon. Protected execution is disabled.
+This is the seat that makes the rest of the facility usable. Open `area51` and brief the assistant in your own words. Ask it to map dependencies, turn a messy request into a set of Assignments, or draft the commands you’ll review before launch. Chat and private controls share a screen, not a model context. A tool-capable local model can even consult the shipped manual and workflow guides from the console.
 
-The same signed `04aa4ec2` source passed the installed qualification on Linux x86-64 and Apple silicon. To start a first-use session from a verified installation, keep Director state outside the checkout and installation. From this checkout on the verified Linux host, the retained first-use executable is `./target/04aa4ec2-linux-ready/area51`. Use the absolute path to your own installed executable if different. [Signed package evidence](SECURITY_TEST_REPORT.md#verified-04aa4ec2-pair)
+**Choose who answers the radio.** If AREA51 detects a signed-in Codex or Claude Code CLI, it can use that CLI behind the scenes. You keep talking in the AREA51 console. Prefer an API or a model you host yourself? Change the route, not the console.
 
-```sh
-a51=./target/04aa4ec2-linux-ready/area51
-umask 077
-work=$(mktemp -d /tmp/area51-first-use.XXXXXX)
-state="$work/state"
-"$a51" init "$state"
-"$a51" director console "$state"
-```
+| Director chat route | Inside the console | What you need |
+| --- | --- | --- |
+| Existing Codex or Claude Code login | `/ai`, then `/ai use codex` or `/ai use claude` if offered | The corresponding signed-in CLI on `PATH` |
+| Ollama or another compatible local server | `/ai local MODEL` or `/ai local MODEL 127.0.0.1:PORT` | A loopback OpenAI-compatible endpoint. The default port is `11434`. |
+| OpenAI | `/ai openai MODEL` | `OPENAI_API_KEY` in the process environment |
+| Anthropic | `/ai anthropic MODEL` | `ANTHROPIC_API_KEY` in the process environment |
+| OpenRouter | `/ai openrouter AUTHOR/MODEL` | `OPENROUTER_API_KEY` in the process environment |
 
-This is a temporary first-use workspace. Choose a persistent private location outside the checkout for state you intend to keep. The console starts without an account or an active worker.
+Try asking: **“Turn this brief into independent Assignments. Show me where the workers need to exchange information and what I’d have to approve before launch. Use the AREA51 manual if you need it.”**
 
-For this checkout, the newer Linux `112abb46` payload is at `./target/112abb46-linux-offline-staging-guarded/area51` if the qualification artifacts are present. The signed pair passed the full installed synthetic smoke on Linux and Apple silicon. The retained Linux binary also passed the Director console and Three Locks repository walkthrough independently. Use it within the same small, non-sensitive Linux scope. This evidence does not qualify protected operation or a live managed account. [Signed pair](SECURITY_TEST_REPORT.md#verified-112abb46-pair) · [Exact Linux first-use evidence](SECURITY_TEST_REPORT.md#current-linux-first-use-on-112abb46)
+Use `/status` to inspect the current route, `/new` and `/resume` to manage chats, and `/ai off` to disconnect the assistant. The HUD streams replies where supported, and its welcome artwork is clickable. Go ahead. Click the alien.
 
-The current signed Linux and Apple-silicon builds passed the Three Locks repository pilot with deterministic synthetic inputs and matching results. The earlier signed Linux `63286250` build also passed Three Locks with explicitly authorized live inference. You can use the tested workflow on a small, non-sensitive Linux checkout. Protected work and live managed accounts require separate qualification. [Operator workflow](OPERATOR_RUNBOOK.md#run-a-reviewed-repository-assignment-on-linux) · [Current pilot](SECURITY_TEST_REPORT.md#signed-candidate-three-locks-first-use-pilot) · [Historical live pilot](SECURITY_TEST_REPORT.md#three-locks-linux-live-pilot-pass)
+**The boundary.** Private slash commands and their results stay out of model chat. The assistant can draft and consult public help, but it cannot inspect private Director state, run commands, or approve Assignments. Text you submit in chat goes to the route you selected. The Director's chat login does **not** configure or authorize isolated workers.
 
-For a local build from source:
+## Beyond the blast door
+
+Ordinary coding assistants sit in a workspace. AREA51 gives you a facility. Put independent work in separate **Cells**, brief each worker with just what it needs, and bring approved results together without handing any one model the whole project. On supported Linux and Mac hosts, workers run in separate Linux microVMs.
+
+| In the facility | What it gets you |
+| --- | --- |
+| **Program → Cell → Assignment** | Split a mission into work that can proceed independently. Each Assignment has an explicit brief, approved inputs, and bounded capabilities. Sharing a Cell doesn’t automatically grant access. |
+| **Operatives and Contractors** | Run AREA51’s native agent loop or bring a supported external coding harness into its own guest. Neither inherits your Director chat session. |
+| **Clearance and the Archive** | Review exactly what can cross a Cell boundary. Keep the useful findings after the workers are gone without giving the next worker your entire Archive. |
+| **Assembly and the Operations Log** | Bring approved artifacts together in a separate environment. See what ran, what was shared, and what the facility refused. |
+
+The point isn’t to make an AI promise it won’t open a door. It’s to give it only the doors it needs.
+
+## Open the console
+
+The Functional MVP was verified on **Linux x86-64** and **Apple-silicon macOS**. Start from a reviewed source checkout.
+
+- **Linux** needs Git, curl, Clang, the system linker, and static C development files. Running guests requires access to `/dev/kvm`.
+- **Apple silicon** needs Git, curl, Xcode Command Line Tools, LLD, and XZ. The build signs the local executable for Apple's Hypervisor framework.
 
 ```sh
 ./build.sh
 ./target/area51-bundle/area51 doctor
+./target/area51-bundle/area51 init
+./target/area51-bundle/area51
 ```
 
-Run `area51 init` before opening the default Director console with `area51`. Use the built executable's path if it is outside your `PATH`.
+`build.sh` provisions the pinned Rust toolchain if needed and places the native executable and guest runtime in `target/area51-bundle/`. The console opens without a model account. Once inside, type `/help` for the workflows or `/ai` to connect a chat model. [Full build and verified package installation instructions](INSTALLATION.md)
 
-### Director assistant
+### Test the hangar without a model account
 
-Running `area51` opens the Director transcript and composer. The welcome screen shows the Midnight Phosphor alien on compact terminals. When the artwork area has at least 96×22 cells, it randomly shows the alien or the alternate AREA51 logo. Click either to play its own animation, or start typing right away. Use `/status` for the selected model route, execution mode, and privacy details. The status card stays private. Click its header to expand or collapse it, or press F4 to toggle the latest card. `/status EXECUTION` still opens a specific execution's status.
+From the same checkout, this smoke boots synthetic workers, exercises the local broker, and tears the guests down. It does not call a model provider.
 
-Type `/ai` with no arguments to check for a signed-in Codex or Claude Code on your PATH. Choose `/ai use codex` or `/ai use claude` if offered, then keep chatting in the HUD. The official CLI runs headlessly with its own login. Only the newly selected chat and a built-in public command reference are provided. Director command results are not included, and the model cannot invoke or approve Director operations. These routes are not protected workers.
+```sh
+./target/area51-bundle/area51 poc run \
+  ./target/area51-bundle/runtime \
+  ./target/area51-bundle/area51-worker
+```
 
-| Route | Console command | Requirement |
-| --- | --- | --- |
-| Local | `/ai local MODEL [127.0.0.1:PORT]` | A running OpenAI-compatible server on loopback. Default port 11434 works with Ollama. |
-| OpenAI | `/ai openai MODEL` | `OPENAI_API_KEY` in the AREA51 process environment. |
-| Anthropic | `/ai anthropic MODEL` | `ANTHROPIC_API_KEY` in the AREA51 process environment. |
-| OpenRouter | `/ai openrouter AUTHOR/MODEL` | `OPENROUTER_API_KEY` in the AREA51 process environment. |
+Next, try **Three Locks**, a playable synthetic project that uses three Cells, controlled information exchange, and a separately reviewed integration. [Three Locks walkthrough](fixtures/three-locks/README.md)
 
-Type a question or use `/ask TEXT`. Enter sends, Alt+Enter adds a line, and pasting puts text in your draft without sending it. Use Tab to complete a slash command, the mouse wheel or Page Up and Page Down to scroll the chat, F1 for the field guide, and Ctrl+C or `/quit` to exit. You can keep composing while a reply streams. Scrolling up holds your place until you send a new message. The assistant can draft code, patches and commands for you to review. Use `/ai-save FILE` to save a reviewed reply as a new file. The assistant cannot read files, run commands, or approve operations itself. Director commands such as `/mission` and their results stay out of model context. Do not paste Director-only material or credentials. Use `/ai clear` to clear conversation history or `/ai off` to return to private mode. Cloud routes use API keys, not existing CLI subscription logins.
+## Release note from the Director
 
-Use `NO_COLOR=1 area51` for a monochrome HUD or `area51 director console --plain` for the line-oriented console.
+The paired Functional MVP passed signed installation, the Three Locks workflow, applicable isolation and authorization checks, and encrypted backup and recovery. Live evidence covers the qualified Linux Native and Codex paths and a bounded, reviewed Claude Contractor Assignment on Apple silicon. Those are specific qualified flows, not a claim that any existing subscription or arbitrary workload can be used inside a Contractor. [Functional MVP evidence and handoff](docs/FUNCTIONAL_MVP_HANDOFF.md)
 
-Use `/help contractors` in the console or `area51 contractor help` in your shell for the current isolated Contractor workflow. On local model routes the Director assistant has public help lookup by default. With a tool-capable model, it can search the shipped manual, look up command syntax, and read built-in workflow skills. The prompt teaches discovery without embedding the walkthrough. Help lookup cannot run commands or access private files or run state. Use `/status` to see whether lookup is enabled. If your local model does not support tools, use `/ai help-tools off` to make the saved route text-only. Use `/ai help-tools on` to re-enable lookup.
+Use this milestone for small, non-sensitive work. **Protected production operation is disabled.** The memo is fiction, and AREA51 is not accredited to handle classified information. [Threat model and limits](THREAT_MODEL.md)
 
-The HUD shows activity while waiting for a model, receiving provider-reported thinking, or streaming a reply. Thinking sections start collapsed. Click a thinking header to toggle it. **F2** toggles the selected section and **F3** selects an earlier one. Thinking is displayed only when the provider exposes it and is not saved in the chat or sent back on follow-up turns. Use `/ai thinking on` to request thinking for a supported model and `/ai thinking off` to restore provider defaults. Claude Code uses its own thinking settings.
+[Operator runbook](OPERATOR_RUNBOOK.md) · [Linux manual](docs/man/man1/area51.1) · [Architecture](ARCHITECTURE.md) · [Platform support](PLATFORM_SUPPORT.md)
 
-AREA51 remembers the selected AI route for this Director state. Ctrl+C and `/quit` close the HUD without disconnecting that route for the next launch. The next chat starts empty, and `/ai off` forgets the selection. A missing or changed credential or CLI account leaves the HUD private until you select a route again.
-
-On a verifiable route, submitted messages are saved under your private Director state before inference. A message without a finished reply stays visible on resume and is not automatically sent again. In the chat composer, Up and Down recall your sent messages. Down past the latest message restores your unsent draft. Use `/new` to start fresh without deleting the current chat. Use `/resume` to browse recent chats with the arrow keys and Enter, or `/resume ID` to open a listed chat directly. Resume requires the original route and account and uses the chat's saved system prompt. Private Director commands and their results are not saved as chat.
-
-Use `/prompt` to read the effective system prompt. To change it, run `/prompt export FILE`, edit that file, then enter `/prompt edit FILE`. AREA51 previews the exact proposed prompt and gives you a confirmation code. `/prompt confirm CODE` applies the change and starts a fresh chat. `/prompt reset` previews the built-in prompt, and `/prompt cancel` discards a pending edit. Only include material you’re willing to send to the selected model.
-
-[Read the Linux manual](docs/man/man1/area51.1) with `man -l docs/man/man1/area51.1` from the checkout. It includes a first synthetic run, operator workflows, and the command reference.
-
-[Build and run the qualification experiment](INSTALLATION.md) · [Operator workflows](OPERATOR_RUNBOOK.md) · [Current evidence](SECURITY_TEST_REPORT.md) · [Product scope](PRODUCT_SPEC.md)
+<sub>END OF TRANSMISSION · Agents are disposable. Knowledge is persistent. Authority is enforced.</sub>
