@@ -51,19 +51,23 @@ The point isn’t to make an AI promise it won’t open a door. It’s to give i
 
 ## Open the console
 
-The Functional MVP was verified on **Linux x86-64** and **Apple-silicon macOS**. Start from a reviewed source checkout.
-
-- **Linux** needs Git, curl, Clang, the system linker, and static C development files. Running guests requires access to `/dev/kvm`.
-- **Apple silicon** needs Git, curl, Xcode Command Line Tools, LLD, and XZ. The build signs the local executable for Apple's Hypervisor framework.
+Build and check a local installation from a reviewed checkout on **Linux x86-64** or **Apple-silicon macOS**.
 
 ```sh
-./build.sh
-./target/area51-bundle/area51 doctor
-./target/area51-bundle/area51 init
-./target/area51-bundle/area51
+./build.sh --setup
 ```
 
-`build.sh` provisions the pinned Rust toolchain if needed and places the native executable and guest runtime in `target/area51-bundle/`. The console opens without a model account. Once inside, type `/help` for the workflows or `/ai` to connect a chat model. [Full build and verified package installation instructions](INSTALLATION.md)
+The script reuses suitable host tools and provisions the pinned Rust toolchain. If system packages are missing, it shows what it would install and asks first. The build checks the installed runtime and prints the commands to initialize and open the console. Linux Hangars require access to `/dev/kvm`. On macOS, install the Xcode Command Line Tools if the script reports they’re missing.
+
+For a Linux x86-64 release with a Debian package, download the reviewed `.deb` and install it without a source checkout.
+
+```sh
+sudo apt install ./area51_0.1.0_amd64.deb
+area51 init
+area51
+```
+
+The console opens without a model account. Type `/help` for workflows or `/ai` to connect a chat model. [Build and release package instructions](INSTALLATION.md)
 
 ### Test the hangar without a model account
 

@@ -1,4 +1,59 @@
-# Build the synthetic qualification fixture
+# Build, install, and verify AREA51
+
+## From a source checkout
+
+```sh
+./build.sh --setup
+```
+
+This builds a synthetic package, installs it into a digest-named user-owned
+directory under `target/area51-source-installations/`, and runs the installed
+managed preflight. It prints the initialization and launch commands and does
+not write to an existing Director store. If hardware or host policy fails the
+preflight, the script reports the failure and leaves the CLI available.
+
+The script reuses available tools. It can bootstrap pinned Rustup locally.
+If host packages are missing, it prints the exact APT command on a supported
+Debian-family build host, or the Homebrew command when Homebrew is already
+available on Apple silicon. It asks before running either. For noninteractive
+builds, `--install-deps` explicitly authorizes that system package operation.
+Install Xcode Command Line Tools separately when Apple Clang is unavailable.
+The script does not install Homebrew, change KVM permissions, or disable host
+security controls.
+
+## Build and install a Debian release package
+
+On a Linux x86-64 build host with `dpkg-deb` and `readelf` available:
+
+```sh
+./build.sh --deb
+bash ops/smoke-deb.sh target/packages/area51_0.1.0_amd64.deb
+```
+
+The build emits the `.deb` and its SHA-256 file in `target/packages/`.
+Attach the reviewed artifacts to a release. Install the downloaded package
+with `sudo apt install ./area51_0.1.0_amd64.deb`, then run `area51 init`
+and `area51` as your ordinary user. Verify the artifact through a trusted
+release channel before installing it. A local `.deb` is not authenticated
+by APT repository signatures. The package requires the glibc version
+recorded in its metadata, which reflects the build host and linked runtime.
+Do not assume that a build for a newer distribution runs on an older one.
+
+The package installs a launcher and manual at the standard locations and
+keeps the inventory-verified runtime archive under `/usr/share/area51`.
+The launcher installs its pinned bytes offline into a version-specific,
+owner-only directory on first use. No maintainer scripts run at system
+install time. Removing the Debian package does not delete user-owned
+runtime caches or Director data. Remove a retired runtime cache directory
+only after its workers have stopped. OCI tools are suggestions, not base
+dependencies. Protected deployment remains disabled.
+
+The smoke extracts the real Debian package without administrator privileges.
+Use `--with-kvm` to add managed preflight and a real synthetic guest run on
+a qualified host. It does not install the package into the system or access
+any model account.
+
+## Build a development bundle only
 
 From the checkout, run:
 

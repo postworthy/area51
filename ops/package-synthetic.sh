@@ -44,7 +44,7 @@ source_inventory() (
     cd -- "$repo"
     {
         for path in Cargo.toml Cargo.lock build.rs build.sh docs/man/man1/area51.1 docs/director-skills/contractors.md ops/build-assembly-compiler.sh ops/build-assembly-python.sh \
-            ops/build-macos-krun-sysroot.sh ops/build-rustup.sh ops/macos-krun-sysroot.lock \
+            ops/build-macos-krun-sysroot.sh ops/build-rustup.sh ops/build-host-tools.sh ops/package-deb.sh ops/launch-deb.sh ops/setup-source.sh ops/smoke-deb.sh ops/macos-krun-sysroot.lock \
             ops/hypervisor.entitlements.plist ops/notices/musl-1.2.5-COPYRIGHT.txt ops/package-synthetic.sh \
             ops/functional-mvp.sh ops/functional-mvp.py ops/functional-live-evidence.py ops/test-functional-live-evidence.py \
             ops/probe-director-assistant.py ops/probe-director-ui.py ops/probe-macos-app-sandbox.sh ops/qualify-pair.sh ops/qualify-synthetic.sh \

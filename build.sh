@@ -24,8 +24,20 @@ assembly_python=false
 codex_contractor=false
 package=false
 package_command=
+build_args=("$@")
+setup=false
+deb=false
+install_deps=false
+deps_reconciled=false
 for option in "$@"; do
     case "$option" in
+        --setup) setup=true ;;
+        --deb) deb=true ;;
+        --install-deps) install_deps=true ;;
+        --deps-reconciled) deps_reconciled=true ;;
+        -h|--help)
+            printf '%s\n' 'Usage: ./build.sh [--setup] [--install-deps] [--deb] [--assembly-compiler|--assembly-python] [--codex-contractor] [--package|--package-protected|--package-all]'
+            exit 0 ;;
         --assembly-compiler) assembly_compiler=true ;;
         --assembly-python) assembly_compiler=true; assembly_python=true ;;
         --codex-contractor) codex_contractor=true ;;
@@ -40,10 +52,20 @@ for option in "$@"; do
             package_command=$selected_package_command
             package=true
             ;;
-        *) fail "usage: ./build.sh [--assembly-compiler|--assembly-python] [--codex-contractor] [--package|--package-protected|--package-all]" ;;
+        *) fail "unknown option: $option (see ./build.sh --help)" ;;
     esac
 done
 
+if "$setup" || "$deb"; then
+    [[ $package_command != pack-build-protected ]] || fail '--setup and --deb require a synthetic package'
+    package=true
+    package_command=${package_command:-pack-build}
+fi
+if "$deb" && [[ $(uname -s):$(uname -m) != Linux:x86_64 ]]; then
+    fail '--deb requires a Linux x86-64 build host'
+fi
+source "$repo/ops/build-host-tools.sh"
+area51_host_tools
 source "$repo/ops/build-rustup.sh"
 rustup_available=false
 if area51_use_existing_rustup "$repo"; then
@@ -60,21 +82,8 @@ case "$(uname -s):$(uname -m)" in
         firmware_archive=libkrunfw-x86_64.tgz
         firmware_sha=016c32ddb2a28aa300382cab33352d63a41a901eb36ee8d1ca24b389791c8b91
         checksum=(sha256sum)
-        require sha256sum
-        if [[ -z "${CC_LINUX:-}" ]]; then
-            if command -v clang-18 >/dev/null; then
-                CC_LINUX=clang-18
-            else
-                require clang
-                CC_LINUX=clang
-            fi
-        fi
         ;;
     Darwin:arm64)
-        # A noninteractive SSH shell may omit Apple silicon Homebrew's bin directory.
-        if [[ -d /opt/homebrew/bin ]]; then
-            export PATH="$PATH:/opt/homebrew/bin"
-        fi
         guest_target=aarch64-unknown-linux-musl
         codex_sha=a85c2cbc13783d191e1828c2474e86099a6d9350dddff42aa5fd88b6d07c39cc
         krun_library=libkrun.1.19.8.dylib
@@ -83,18 +92,12 @@ case "$(uname -s):$(uname -m)" in
         firmware_archive=libkrunfw-prebuilt-aarch64.tgz
         firmware_sha=adef6739cc3bda2a1b57f04c08ccbfdf206a6c831d76b32de1beddc0e7984e86
         checksum=(shasum -a 256)
-        for tool in ar codesign ld.lld make shasum xcrun xzcat; do
-            require "$tool"
-        done
         ;;
     *)
         fail "build targets are Linux x86-64 and Apple-silicon macOS"
         ;;
 esac
 
-for tool in curl git tar; do
-    require "$tool"
-done
 if ! "$rustup_available"; then
     area51_bootstrap_rustup "$repo"
     area51_use_pinned_rustup "$repo" || fail 'checkout-local Rustup bootstrap is unavailable'
@@ -112,7 +115,9 @@ else
 fi
 
 printf 'Building AREA51 and the %s worker\n' "$guest_target"
-rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update --target "$guest_target"
+if ! rustup target list --installed --toolchain "$RUSTUP_TOOLCHAIN" 2>/dev/null | grep -Fx "$guest_target" >/dev/null; then
+    rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update --target "$guest_target"
+fi
 export CARGO_TARGET_DIR="$build_root/area51-target"
 rust_host=$(rustc -vV | sed -n 's/^host: //p')
 if "$package"; then
@@ -244,6 +249,12 @@ if "$package"; then
         bash ops/package-synthetic.sh "$package_command" "$stage" "$repo/target/packages" "$source_sha"
     fi
     if [[ $package_command == pack-build-protected ]]; then exit 0; fi
+    if "$deb"; then
+        bash ops/package-deb.sh "$repo/target/packages/area51-synthetic-linux-x86_64.tar.gz" "$repo/target/packages"
+    fi
+    if "$setup"; then
+        bash ops/setup-source.sh "$repo/target/packages" "$source_sha"
+    fi
 fi
 mkdir -p "$bundle/runtime"
 if "$assembly_compiler" && [[ ! -e "$bundle/runtime/compiler-1.96.0" ]]; then
