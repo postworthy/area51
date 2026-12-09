@@ -41,6 +41,15 @@ struct Draft {
     entry: String,
     inputs: Vec<Input>,
     oracle: Option<OracleDraft>,
+    offline_cargo: Option<OfflineCargoDraft>,
+    python_check: Option<OracleDraft>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OfflineCargoDraft {
+    vendor_sha256: String,
+    expected_lock_sha256: String,
 }
 
 #[derive(Deserialize)]
@@ -72,6 +81,7 @@ impl OracleDraft {
 enum Input {
     Source(Source),
     Artifact(Artifact),
+    PatchArtifact(PatchArtifact),
 }
 
 #[derive(Deserialize)]
@@ -90,6 +100,13 @@ struct Artifact {
     execution: i64,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PatchArtifact {
+    path: String,
+    patch_execution: i64,
+}
+
 impl Draft {
     fn intent(
         self,
@@ -99,10 +116,17 @@ impl Draft {
     ) -> Result<RepositoryAssemblyIntent> {
         let program = organization_name(OsStr::new(&self.program))?.to_owned();
         let nonce = parse_nonce(&self.nonce)?;
-        if self.expires_at <= 0 || !(1..=8).contains(&self.inputs.len()) {
-            return Err(
-                "Repository Assembly requires a positive expiry and one to eight inputs".into(),
-            );
+        let python_check = self.python_check.is_some();
+        if python_check && (self.oracle.is_some() || self.offline_cargo.is_some()) {
+            return Err("Python check cannot share another Assembly recipe".into());
+        }
+        let maximum = if self.offline_cargo.is_some() || python_check {
+            area51::repository_capsule::MAX_PATCH_INPUTS
+        } else {
+            8
+        };
+        if self.expires_at <= 0 || !(1..=maximum).contains(&self.inputs.len()) {
+            return Err("Repository Assembly requires a positive expiry and bounded inputs".into());
         }
         let entry = RepositoryPath::new(&self.entry)?;
         let inputs = self
@@ -123,7 +147,13 @@ impl Draft {
                             execution: artifact.execution,
                         },
                     ),
-                    Input::Artifact(_) => {
+                    Input::PatchArtifact(artifact) if artifact.patch_execution > 0 => (
+                        artifact.path,
+                        RepositoryAssemblyOrigin::PatchArtifact {
+                            execution: artifact.patch_execution,
+                        },
+                    ),
+                    Input::Artifact(_) | Input::PatchArtifact(_) => {
                         return Err("invalid Repository Assembly artifact execution".into());
                     }
                 };
@@ -145,7 +175,23 @@ impl Draft {
             compiler_overlay,
             entry,
             inputs,
-            oracle: self.oracle.map(OracleDraft::into_case).transpose()?,
+            oracle: self
+                .python_check
+                .or(self.oracle)
+                .map(OracleDraft::into_case)
+                .transpose()?,
+            python_check,
+            offline_cargo: self
+                .offline_cargo
+                .map(|draft| -> Result<_> {
+                    Ok(area51::repository_assembly::OfflineCargoPins {
+                        vendor_sha256: parse_lower_hex(&draft.vendor_sha256)
+                            .ok_or("invalid offline Cargo vendor SHA-256")?,
+                        expected_lock_sha256: parse_lower_hex(&draft.expected_lock_sha256)
+                            .ok_or("invalid offline Cargo lock SHA-256")?,
+                    })
+                })
+                .transpose()?,
         })
     }
 }
@@ -228,6 +274,9 @@ fn review(state: &Path, draft: &Path, reviewed: Option<&Path>) -> Result<()> {
         .transpose()?;
     let installation = conformance::installed_native()?;
     let compiler = conformance::verify_installed_assembly_compiler(&installation)?;
+    if draft.python_check.is_some() {
+        repository_assembly::require_python_overlay(&compiler.path)?;
+    }
     with_verified_state(state, exact.is_some(), |path, director| {
         let intent = draft.intent(
             director,
@@ -253,6 +302,9 @@ pub(crate) fn run(state: &Path, draft: &Path, approval: &OsStr) -> Result<()> {
     let draft = read_draft(draft)?;
     let installation = conformance::installed_native()?;
     let compiler = conformance::verify_installed_assembly_compiler(&installation)?;
+    if draft.python_check.is_some() {
+        repository_assembly::require_python_overlay(&compiler.path)?;
+    }
     let (state, intent, ledger, candidate) =
         with_verified_state(state, false, |path, director| {
             let intent = draft.intent(
@@ -265,6 +317,20 @@ pub(crate) fn run(state: &Path, draft: &Path, approval: &OsStr) -> Result<()> {
             Ok((path.to_owned(), intent, ledger, candidate))
         })?;
     // The broker obtains fresh Director leases and consumes the approval before boot.
+    if intent.python_check {
+        for input in &intent.inputs {
+            match input.origin {
+                RepositoryAssemblyOrigin::Artifact { execution }
+                | RepositoryAssemblyOrigin::PatchArtifact { execution } => {
+                    println!(
+                        "Publication: execution {execution} already published {:?}",
+                        input.path.as_str()
+                    );
+                }
+                _ => {}
+            }
+        }
+    }
     let mut authority = LedgerRepositoryAssemblyAuthority::new(&ledger, &intent, approval);
     let run = repository_assembly::execute_reviewed(
         &state,
@@ -281,6 +347,21 @@ pub(crate) fn result(state: &Path, run: &OsStr) -> Result<()> {
     show_result(state, execution_id(run)?, None)
 }
 
+pub(crate) fn lockfile(state: &Path, run: &OsStr) -> Result<()> {
+    let run = execution_id(run)?;
+    with_verified_state(state, false, |path, director| {
+        let ledger = Ledger::open_director_read_only(path)?;
+        let Some(RepositoryAssemblyResult::Finished(RepositoryAssemblyOutcome::OfflineCargoPass(
+            lock,
+        ))) = ledger.repository_assembly_run(director, run)?
+        else {
+            return Err("verified repository Cargo.lock is unavailable".into());
+        };
+        io::stdout().lock().write_all(&lock)?;
+        Ok(())
+    })
+}
+
 fn show_result(state: &Path, run: i64, expected_director: Option<[u8; 16]>) -> Result<()> {
     with_verified_state(state, false, |path, director| {
         if expected_director.is_some_and(|expected| expected != director) {
@@ -295,13 +376,14 @@ fn show_result(state: &Path, run: i64, expected_director: Option<[u8; 16]>) -> R
 
 fn write_result(output: &mut impl Write, run: i64, result: RepositoryAssemblyResult) -> Result<()> {
     use RepositoryAssemblyOutcome::{
-        Aborted, OracleMismatch, OraclePass, ReportedFailure, ReportedPass,
+        Aborted, OfflineCargoPass, OracleMismatch, OraclePass, ReportedFailure, ReportedPass,
     };
     use RepositoryAssemblyResult::{Finished, Pending};
 
     let status = match &result {
         Pending => "pending",
         Finished(ReportedPass) => "guest-reported pass",
+        Finished(OfflineCargoPass(_)) => "guest-reported pass with exact reviewed Cargo.lock",
         Finished(ReportedFailure(_)) => "guest-reported failure",
         Finished(OraclePass(_)) => "Director-verified transcript pass",
         Finished(OracleMismatch(_)) => "Director-verified transcript mismatch",

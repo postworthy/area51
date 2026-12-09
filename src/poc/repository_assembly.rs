@@ -4,7 +4,7 @@
 //! Director ledger must implement the one-use launch and publication checks.
 
 use std::{
-    io::{self, Write},
+    io::{self, Read, Write},
     net::Shutdown,
     os::unix::net::UnixStream,
     path::Path,
@@ -14,9 +14,9 @@ use std::{
 use area51::{
     protocol as p,
     repository_assembly::{
-        REPOSITORY_ASSEMBLY_FAILED, REPOSITORY_ASSEMBLY_OBSERVED, REPOSITORY_ASSEMBLY_PASSED,
-        REPOSITORY_ASSEMBLY_STAGED, RUN_REPOSITORY_ASSEMBLY, RepositoryAssembly,
-        STAGE_REPOSITORY_ASSEMBLY,
+        MAX_CARGO_LOCK_BYTES, REPOSITORY_ASSEMBLY_CARGO_LOCK, REPOSITORY_ASSEMBLY_FAILED,
+        REPOSITORY_ASSEMBLY_OBSERVED, REPOSITORY_ASSEMBLY_PASSED, REPOSITORY_ASSEMBLY_STAGED,
+        RUN_REPOSITORY_ASSEMBLY, RepositoryAssembly, STAGE_REPOSITORY_ASSEMBLY,
     },
     repository_oracle::OracleObservation,
 };
@@ -76,6 +76,7 @@ pub(crate) enum RepositoryAssemblyOutcome {
     ReportedFailure(Vec<u8>),
     OraclePass(OracleEvidence),
     OracleMismatch(OracleEvidence),
+    OfflineCargoPass(Vec<u8>),
     Aborted,
 }
 
@@ -138,6 +139,9 @@ pub(crate) fn execute_reviewed(
         current.path
     };
     let compiler = conformance::verify_installed_assembly_compiler(installation)?;
+    if plan.is_python_check() {
+        require_python_overlay(&compiler.path)?;
+    }
     let (mut runtime, worker) = Runtime::managed(installation)?;
     runtime.managed_compiler_digest = Some(compiler.overlay_digest);
     let review = RepositoryAssemblyReview {
@@ -222,9 +226,9 @@ pub(crate) fn execute_reviewed(
         return Err("Repository Assembly result lacks current publication authority".into());
     }
     match outcome {
-        RepositoryAssemblyOutcome::ReportedPass | RepositoryAssemblyOutcome::OraclePass(_) => {
-            Ok(run)
-        }
+        RepositoryAssemblyOutcome::ReportedPass
+        | RepositoryAssemblyOutcome::OraclePass(_)
+        | RepositoryAssemblyOutcome::OfflineCargoPass(_) => Ok(run),
         RepositoryAssemblyOutcome::OracleMismatch(_) => Err(format!(
             "Repository Assembly run {run} did not match the reviewed Oracle transcript"
         )
@@ -242,6 +246,16 @@ pub(crate) fn execute_reviewed(
             Err("Repository Assembly did not report a result".into())
         }
     }
+}
+
+pub(crate) fn require_python_overlay(compiler: &Path) -> Result<()> {
+    let python = compiler.join("compiler/python");
+    if !python.join("bin/python3.13").is_file() || !python.join("lib/python313.zip").is_file() {
+        return Err(
+            "the verified synthetic compiler package does not include Assembly Python".into(),
+        );
+    }
+    Ok(())
 }
 
 fn current_state(
@@ -289,8 +303,23 @@ fn exchange_plan(
     })?;
     broker.set_read_timeout(Some(TERMINAL_TIMEOUT))?;
     let outcome = match p::read(broker)? {
-        [REPOSITORY_ASSEMBLY_PASSED] if plan.oracle_case().is_none() => {
+        [REPOSITORY_ASSEMBLY_PASSED]
+            if plan.oracle_case().is_none() && plan.offline_cargo_pins().is_none() =>
+        {
             RepositoryAssemblyOutcome::ReportedPass
+        }
+        [REPOSITORY_ASSEMBLY_CARGO_LOCK] => {
+            let pins = plan.offline_cargo_pins().ok_or_else(invalid_terminal)?;
+            let len = u32::from_be_bytes(p::read(broker)?) as usize;
+            if !(1..=MAX_CARGO_LOCK_BYTES).contains(&len) {
+                return Err(invalid_terminal().into());
+            }
+            let mut lock = vec![0; len];
+            broker.read_exact(&mut lock)?;
+            if <[u8; 32]>::from(Sha256::digest(&lock)) != pins.expected_lock_sha256 {
+                return Err(invalid_terminal().into());
+            }
+            RepositoryAssemblyOutcome::OfflineCargoPass(lock)
         }
         [REPOSITORY_ASSEMBLY_OBSERVED] => {
             let Some(case) = plan.oracle_case() else {
@@ -366,7 +395,9 @@ mod tests {
                 let received = RepositoryAssembly::read(&mut guest)?;
                 guest.write_all(&[REPOSITORY_ASSEMBLY_STAGED])?;
                 if cross {
-                    plan(b"fn main() { }")?.write(&mut guest)?;
+                    // Queue the tiny, complete forged frame before the host
+                    // rejects its first differing field and closes the stream.
+                    guest.write_all(&plan(b"fn main() { }")?.encode()?)?;
                 } else {
                     received.write(&mut guest)?;
                 }

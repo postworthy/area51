@@ -4,9 +4,11 @@
 //! ordinary test evidence only. Independent acceptance needs a Director oracle.
 
 use area51::{
-    repository_assembly::RepositoryAssembly, repository_capsule::RepositoryPath,
+    repository_assembly::{MAX_CARGO_LOCK_BYTES, RepositoryAssembly},
+    repository_capsule::RepositoryPath,
     repository_oracle::OracleObservation,
 };
+use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File, OpenOptions},
     io::{self, Read, Write},
@@ -34,8 +36,10 @@ pub(super) fn run_reviewed_rust_tests(
     plan: &RepositoryAssembly,
     prepare_workspace: impl FnOnce() -> io::Result<&'static str>,
 ) -> io::Result<()> {
-    if plan.oracle_case().is_some() {
-        return Err(invalid("an Oracle plan cannot use the Rust test recipe"));
+    if plan.oracle_case().is_some() || plan.offline_cargo_pins().is_some() {
+        return Err(invalid(
+            "this Assembly plan cannot use the Rust test recipe",
+        ));
     }
     let deadline = Instant::now() + RUN_TIMEOUT;
     compile_repository(plan, prepare_workspace, deadline, true)?;
@@ -55,10 +59,117 @@ pub(super) fn run_reviewed_rust_tests(
     Ok(())
 }
 
+pub(super) fn run_offline_cargo(
+    plan: &RepositoryAssembly,
+    prepare_workspace: impl FnOnce() -> io::Result<&'static str>,
+) -> io::Result<Vec<u8>> {
+    let pins = plan
+        .offline_cargo_pins()
+        .ok_or_else(|| invalid("missing reviewed Cargo pins"))?;
+    let deadline = Instant::now() + RUN_TIMEOUT;
+    let triple = prepare_workspace()?;
+    if !matches!(
+        triple,
+        "x86_64-unknown-linux-musl" | "aarch64-unknown-linux-musl"
+    ) {
+        return Err(invalid("offline Cargo target is unavailable"));
+    }
+    prepare_inputs(plan)?;
+    let lock = Path::new(INPUTS).join("Cargo.lock");
+    // Cargo may replace the prior lock. The sticky bit keeps the reviewed
+    // root-owned source tree and vendor directory from being removed.
+    set_mode(Path::new(INPUTS), 0o1777)?;
+    chown(&lock, Some(TEST_UID), Some(TEST_UID))?;
+    set_mode(&lock, 0o644)?;
+    fs::create_dir(format!("{OUTPUT}/cargo-home"))?;
+    chown(
+        format!("{OUTPUT}/cargo-home"),
+        Some(TEST_UID),
+        Some(TEST_UID),
+    )?;
+    let mut generate = cargo_command(triple);
+    generate.args([
+        "generate-lockfile",
+        "--offline",
+        "--manifest-path",
+        "Cargo.toml",
+    ]);
+    run_phase(
+        generate,
+        "offline Cargo lockfile",
+        "/workspace/cargo-generate.log",
+        deadline,
+    )?;
+
+    let mut generated = Vec::new();
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(&lock)?;
+    let meta = file.metadata()?;
+    if !meta.is_file() || meta.nlink() != 1 || meta.uid() != TEST_UID {
+        return Err(invalid("offline Cargo generated an invalid lockfile"));
+    }
+    file.take((MAX_CARGO_LOCK_BYTES + 1) as u64)
+        .read_to_end(&mut generated)?;
+    if !(1..=MAX_CARGO_LOCK_BYTES).contains(&generated.len())
+        || <[u8; 32]>::from(Sha256::digest(&generated)) != pins.expected_lock_sha256
+    {
+        return Err(invalid(
+            "offline Cargo lockfile differs from the reviewed digest",
+        ));
+    }
+    chown(&lock, Some(0), Some(0))?;
+    set_mode(&lock, 0o444)?;
+    set_mode(Path::new(INPUTS), 0o755)?;
+
+    let mut tests = cargo_command(triple);
+    tests.args([
+        "test",
+        "--frozen",
+        "--lib",
+        "--manifest-path",
+        "Cargo.toml",
+        "--",
+        "--test-threads=1",
+        "--format=terse",
+    ]);
+    let report = "/workspace/cargo-tests.log";
+    run_phase(tests, "offline Cargo build and tests", report, deadline)?;
+    let mut output = Vec::new();
+    File::open(report)?
+        .take((MAX_TEST_REPORT_BYTES + 1) as u64)
+        .read_to_end(&mut output)?;
+    if output.len() > MAX_TEST_REPORT_BYTES || !has_passing_tests(&output) {
+        return Err(invalid("offline Cargo suite did not report passing tests"));
+    }
+    Ok(generated)
+}
+
+fn cargo_command(triple: &str) -> Command {
+    let mut cargo = guest_command("/compiler/bin/cargo");
+    cargo.env("LD_LIBRARY_PATH", "/compiler/lib:/lib")
+        .env("PATH", "/compiler/bin")
+        .env("RUSTC", "/compiler/bin/rustc")
+        .env("CARGO_HOME", format!("{OUTPUT}/cargo-home"))
+        .env("CARGO_TARGET_DIR", format!("{OUTPUT}/target"))
+        .env("CARGO_BUILD_TARGET", triple)
+        .env("CARGO_NET_OFFLINE", "true")
+        .env("CARGO_ENCODED_RUSTFLAGS", format!(
+            "--sysroot=/workspace/sysroot\u{1f}-Clinker=/compiler/lib/rustlib/{triple}/bin/rust-lld\u{1f}-Clinker-flavor=ld.lld"
+        ));
+    cargo
+}
+
 pub(super) fn run_reviewed_rust_oracle(
     plan: &RepositoryAssembly,
     prepare_workspace: impl FnOnce() -> io::Result<&'static str>,
 ) -> io::Result<OracleObservation> {
+    if plan.is_python_check() {
+        return Err(invalid(
+            "Python check requires the pinned guest interpreter",
+        ));
+    }
     let case = plan
         .oracle_case()
         .ok_or_else(|| invalid("missing reviewed Oracle case"))?;
@@ -67,7 +178,43 @@ pub(super) fn run_reviewed_rust_oracle(
     super::repository_oracle::run_reviewed_oracle_case(&executable, case, deadline)
 }
 
-fn compile_repository(
+pub(super) fn run_reviewed_python_check(
+    plan: &RepositoryAssembly,
+    prepare_workspace: impl FnOnce() -> io::Result<&'static str>,
+) -> io::Result<OracleObservation> {
+    if !plan.is_python_check() {
+        return Err(invalid("expected a reviewed Python check"));
+    }
+    let case = plan
+        .oracle_case()
+        .ok_or_else(|| invalid("missing Python check invocation"))?;
+    let deadline = Instant::now() + RUN_TIMEOUT;
+    prepare_workspace()?;
+    prepare_inputs(plan)?;
+    let input_path = "/workspace/python-check.stdin";
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(input_path)?
+        .write_all(case.stdin())?;
+    let input = File::open(input_path)?;
+    fs::remove_file(input_path)?;
+    // -I ignores the environment and user site. The only project search
+    // path added by the fixed bootstrap is the root of the reviewed files.
+    const BOOTSTRAP: &str = "import runpy, sys; sys.argv = sys.argv[1:]; sys.path.insert(0, '/workspace/repository-input'); runpy.run_path(sys.argv[0], run_name='__main__')";
+    let mut command = guest_command("/compiler/python/bin/python3.13");
+    command
+        .args(["-I", "-S", "-B", "-c", BOOTSTRAP])
+        .arg(Path::new(INPUTS).join(plan.entry().as_str()))
+        .args(case.argv())
+        .stdin(Stdio::from(input))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    super::repository_oracle::observe(command.spawn()?, case.stdout_len(), deadline)
+}
+
+pub(super) fn compile_repository(
     plan: &RepositoryAssembly,
     prepare_workspace: impl FnOnce() -> io::Result<&'static str>,
     deadline: Instant,
@@ -82,13 +229,7 @@ fn compile_repository(
     ) {
         return Err(invalid("repository test compiler target is unavailable"));
     }
-    chown(WORKSPACE, Some(0), Some(0))?;
-    set_mode(Path::new(WORKSPACE), 0o755)?;
-    let inputs = Path::new(INPUTS);
-    materialize_sources(inputs, plan.files())?;
-    fs::create_dir(OUTPUT)?;
-    chown(OUTPUT, Some(TEST_UID), Some(TEST_UID))?;
-    set_mode(Path::new(OUTPUT), 0o700)?;
+    prepare_inputs(plan)?;
 
     let linker = format!("linker=/compiler/lib/rustlib/{triple}/bin/rust-lld");
     let mut compile = guest_command("/compiler/bin/rustc");
@@ -116,7 +257,7 @@ fn compile_repository(
             "-o",
             TEST_BINARY,
         ])
-        .arg(inputs.join(plan.entry().as_str()));
+        .arg(Path::new(INPUTS).join(plan.entry().as_str()));
     run_phase(
         compile,
         "rustc",
@@ -139,6 +280,15 @@ fn compile_repository(
         ));
     }
     Ok(executable)
+}
+
+fn prepare_inputs(plan: &RepositoryAssembly) -> io::Result<()> {
+    chown(WORKSPACE, Some(0), Some(0))?;
+    set_mode(Path::new(WORKSPACE), 0o755)?;
+    materialize_sources(Path::new(INPUTS), plan.files())?;
+    fs::create_dir(OUTPUT)?;
+    chown(OUTPUT, Some(TEST_UID), Some(TEST_UID))?;
+    set_mode(Path::new(OUTPUT), 0o700)
 }
 
 // The root and all parents are newly created on a private guest tmpfs before

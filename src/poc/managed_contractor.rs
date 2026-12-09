@@ -1,5 +1,10 @@
 //! Pinned credential-free Codex adapter under the managed worker lifecycle.
 
+#[cfg(any(
+    all(target_os = "linux", target_arch = "x86_64"),
+    all(target_os = "macos", target_arch = "aarch64")
+))]
+mod environment;
 mod wire;
 
 use std::{io, os::unix::net::UnixStream, path::Path};
@@ -20,8 +25,9 @@ use crate::{
 
 use super::{
     CONTRACTOR_SOURCE, ManagedPayload, ReviewedWorkerLaunch, Runtime, Worker,
-    contractor_submission, launch_managed, qualify_managed_rss_cutoff, register_managed_execution,
-    verify_native_companion, wait_for_commission_gate, with_broker_stop_watch,
+    contractor_submission, launch_managed, launch_managed_with_oci, qualify_managed_rss_cutoff,
+    register_managed_execution, verify_native_companion, wait_for_commission_gate,
+    with_broker_stop_watch,
 };
 use wire::{CodexRuntime, CodexWire};
 
@@ -53,6 +59,7 @@ pub(crate) struct Launch<'a> {
     pub(crate) scope: Scope<&'a str>,
     pub(crate) codex: &'a crate::contractor_import::CodexSource,
     pub(crate) review: &'a [u8; 32],
+    pub(crate) oci_review: Option<[u8; 32]>,
 }
 
 impl Launch<'_> {
@@ -87,8 +94,73 @@ impl Launch<'_> {
             .then(|| conformance::verify_installed_assembly_compiler(self.installation))
             .transpose()?;
         let (mut runtime, worker) = Runtime::managed(self.installation)?;
+        let checksum = match &scenario {
+            Scenario::Responses {
+                delivery,
+                synthetic_outage_writer: None,
+                ..
+            } => delivery.approval.contractor_checksum(),
+            _ => None,
+        };
+        if checksum.is_some_and(|policy| Some(policy.catalog_review) != self.oci_review) {
+            return Err("Contractor tool inference requires its exact reviewed OCI backing".into());
+        }
+        if self.oci_review.is_some()
+            && (!cfg!(any(
+                all(target_os = "linux", target_arch = "x86_64"),
+                all(target_os = "macos", target_arch = "aarch64")
+            )) || (!matches!(scenario, Scenario::Complete) && checksum.is_none())
+                || credential.is_some())
+        {
+            return Err("OCI Codex launch requires an exact reviewed synthetic route".into());
+        }
+        let mut reviewed_scratch = self
+            .oci_review
+            .filter(|_| checksum.is_none())
+            .map(|_| scratch.create_for_program(self.scope.program, true))
+            .transpose()?;
+        #[cfg(any(
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "macos", target_arch = "aarch64")
+        ))]
+        let authority = self
+            .oci_review
+            .map(|_| crate::director::VerifiedStateLease::acquire(self.state, false))
+            .transpose()?;
+        #[cfg(any(
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "macos", target_arch = "aarch64")
+        ))]
+        let image = self
+            .oci_review
+            .zip(authority.as_ref())
+            .map(|(review, authority)| -> Result<_> {
+                if authority.identity != self.director {
+                    return Err("Codex OCI review crossed Director state".into());
+                }
+                ledger.require_contractor_oci(self.capsule.assignment(), self.review, review)?;
+                crate::oci_catalog::authorize(authority, self.scope, review)
+            })
+            .transpose()?;
+        #[cfg(any(
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "macos", target_arch = "aarch64")
+        ))]
+        let backing = image.as_ref().map(|image| super::isolation::OciBacking {
+            disk: &image.backing,
+            pin: image.pin,
+            provisioned: false,
+            package_builder: false,
+            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+            catalog_reviewed: true,
+        });
+        #[cfg(not(any(
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "macos", target_arch = "aarch64")
+        )))]
+        let backing = None;
         runtime.credential = credential;
-        let mut guest = launch_managed(
+        let mut guest = launch_managed_with_oci(
             &runtime,
             &worker,
             ManagedPayload::Codex(self.codex),
@@ -99,8 +171,12 @@ impl Launch<'_> {
                 parent: None,
                 qualification: None,
             }),
+            backing,
             || {
                 ledger.require_assignment_current(self.capsule.assignment())?;
+                if let Some(directory) = reviewed_scratch.take() {
+                    return Ok(directory);
+                }
                 match &mut scenario {
                     Scenario::Responses { reservation, .. } => reservation
                         .take()
@@ -129,12 +205,44 @@ impl Launch<'_> {
             cfg!(target_os = "macos") && matches!(scenario, Scenario::CrossedFileOverlapFixture);
         let result = (|| {
             ledger.bind_director_contractor(execution, self.review)?;
+            #[cfg(any(
+                all(target_os = "linux", target_arch = "x86_64"),
+                all(target_os = "macos", target_arch = "aarch64")
+            ))]
+            if let Some((image, authority)) = image.as_ref().zip(authority.as_ref()) {
+                super::mount_reviewed_oci(&mut guest, authority, image)?;
+                ledger.acknowledge_contractor_oci_mount(execution, image.gate.hash)?;
+            }
+            #[cfg(any(
+                all(target_os = "linux", target_arch = "x86_64"),
+                all(target_os = "macos", target_arch = "aarch64")
+            ))]
+            drop(authority);
             let broker = guest
                 .broker
                 .as_mut()
                 .ok_or("missing managed contractor broker")?;
             with_broker_stop_watch(self.state, execution, broker, |broker| {
-                self.dispatch(&ledger, execution, broker, scenario)
+                self.dispatch(&ledger, execution, broker, scenario, || {
+                    ledger.require_active_execution(execution)?;
+                    #[cfg(any(
+                        all(target_os = "linux", target_arch = "x86_64"),
+                        all(target_os = "macos", target_arch = "aarch64")
+                    ))]
+                    if let Some(image) = &image {
+                        let lease = crate::director::VerifiedStateLease::acquire(self.state, false)
+                            .map_err(|error| io::Error::other(error.to_string()))?;
+                        image
+                            .gate
+                            .require_current(&lease)
+                            .and_then(|()| {
+                                ledger.require_contractor_oci_mount(execution, image.gate.hash)
+                            })
+                            .map_err(|error| io::Error::other(error.to_string()))?;
+                        return Ok(Some(lease));
+                    }
+                    Ok(None::<crate::director::VerifiedStateLease>)
+                })
             })
         })();
         let label = "Managed Codex contractor";
@@ -164,13 +272,37 @@ impl Launch<'_> {
             Ok(Some(bytes)) if reaped.allows_publication() => Some(bytes.as_slice()),
             _ => None,
         };
+        // Keep the authority lock before, not inside, the settlement write transaction.
+        #[cfg(any(
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "macos", target_arch = "aarch64")
+        ))]
+        let publication_authority = image
+            .as_ref()
+            .and_then(|_| crate::director::VerifiedStateLease::acquire(self.state, false).ok());
+        #[cfg(any(
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "macos", target_arch = "aarch64")
+        ))]
+        let current = || {
+            image.as_ref().is_none_or(|image| {
+                publication_authority
+                    .as_ref()
+                    .is_some_and(|lease| image.gate.require_current(lease).is_ok())
+            })
+        };
+        #[cfg(not(any(
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "macos", target_arch = "aarch64")
+        )))]
+        let current = || true;
         let (terminal, _) = ledger.settle_director_execution(
             execution,
             self.capsule,
             contents,
             None,
             None,
-            || reaped.allows_publication(),
+            || reaped.allows_publication() && current(),
         )?;
         guest.directory.close()?;
         match terminal {
@@ -227,17 +359,19 @@ impl Launch<'_> {
         Ok(())
     }
 
-    fn dispatch(
+    fn dispatch<Guard>(
         &self,
         ledger: &Ledger,
         execution: i64,
         broker: &mut UnixStream,
         scenario: Scenario<'_>,
+        require_active: impl Fn() -> io::Result<Guard>,
     ) -> Result<Option<Vec<u8>>> {
         let complete_fixture = matches!(scenario, Scenario::Complete);
         let runtime = CodexRuntime {
             capsule: self.capsule,
-            require_active: || ledger.require_active_execution(execution),
+            environment: self.oci_review.is_some(),
+            require_active,
             acknowledge: || ledger.acknowledge(execution),
             exchange: |wire: &mut CodexWire<'_>, request: &[u8]| {
                 self.relay(ledger, execution, wire, request, scenario)
@@ -275,6 +409,24 @@ impl Launch<'_> {
         request: &[u8],
         scenario: Scenario<'_>,
     ) -> Result<Option<CodexDelivery>> {
+        #[cfg(any(
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "macos", target_arch = "aarch64")
+        ))]
+        if let Some(catalog) = self.oci_review {
+            if let Scenario::Responses {
+                delivery,
+                synthetic_outage_writer: None,
+                ..
+            } = scenario
+                && delivery.approval.contractor_checksum().is_some()
+            {
+                let text = self.relay_checksum(ledger, execution, wire, delivery, catalog)?;
+                return Ok(Some(CodexDelivery::Responses(text)));
+            }
+            self.relay_environment(ledger, execution, wire, request, catalog)?;
+            return Ok(Some(CodexDelivery::Fixture));
+        }
         if let Scenario::Responses {
             delivery,
             synthetic_outage_writer,

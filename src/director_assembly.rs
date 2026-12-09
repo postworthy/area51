@@ -1,5 +1,6 @@
 //! Director-approved compilation of three managed synthetic component artifacts.
 
+pub(crate) mod patch_verifier;
 pub(crate) mod repository;
 
 use std::{

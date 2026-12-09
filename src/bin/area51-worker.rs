@@ -40,6 +40,22 @@ mod management_devices;
 #[path = "worker/network.rs"]
 mod network;
 
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[path = "worker/offline_packages.rs"]
+mod offline_packages;
+
+#[cfg(target_os = "linux")]
+#[path = "worker/oci_backing.rs"]
+mod oci_backing;
+
+#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+#[path = "worker/oci_provision.rs"]
+mod oci_provision;
+
+#[cfg(target_os = "linux")]
+#[path = "worker/offline_tool_process.rs"]
+mod offline_tool_process;
+
 #[cfg(target_os = "linux")]
 #[path = "worker/repository.rs"]
 mod repository;
@@ -47,6 +63,10 @@ mod repository;
 #[cfg(target_os = "linux")]
 #[path = "worker/repository_oracle.rs"]
 mod repository_oracle;
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[path = "worker/research_reference.rs"]
+mod research_reference;
 
 #[cfg(target_os = "linux")]
 #[path = "worker/sibling.rs"]
@@ -58,11 +78,13 @@ mod guest {
     use area51::capsule::{SourceRevision, TaskCapsule};
     use area51::protocol::{self as p, *};
     use area51::repository_assembly::{
-        REPOSITORY_ASSEMBLY_FAILED, REPOSITORY_ASSEMBLY_OBSERVED, REPOSITORY_ASSEMBLY_PASSED,
-        REPOSITORY_ASSEMBLY_STAGED, RUN_REPOSITORY_ASSEMBLY, RepositoryAssembly,
-        STAGE_REPOSITORY_ASSEMBLY,
+        REPOSITORY_ASSEMBLY_CARGO_LOCK, REPOSITORY_ASSEMBLY_FAILED, REPOSITORY_ASSEMBLY_OBSERVED,
+        REPOSITORY_ASSEMBLY_PASSED, REPOSITORY_ASSEMBLY_STAGED, RUN_REPOSITORY_ASSEMBLY,
+        RepositoryAssembly, STAGE_REPOSITORY_ASSEMBLY,
     };
-    use area51::repository_native::{self, RUN_REPOSITORY_CHECK, RUN_REPOSITORY_NATIVE};
+    use area51::repository_native::{
+        self, RUN_REPOSITORY_CHECK, RUN_REPOSITORY_NATIVE, RUN_REPOSITORY_PATCH,
+    };
     use area51::source_bundle;
     use std::{
         fs::{self, File, OpenOptions},
@@ -189,11 +211,18 @@ mod guest {
         mut broker: impl Read + Write + Send + AsRawFd,
         inherited: bool,
     ) -> io::Result<()> {
+        let package_builder = std::env::var_os("AREA51_PACKAGE_BUILDER").as_deref()
+            == Some(std::ffi::OsStr::new("1"));
+        if package_builder && (!inherited || !cfg!(target_arch = "x86_64")) {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
         broker.write_all(&[HELLO])?;
         match p::read(&mut broker)? {
             [PROBE] => {}
-            [STAGE_ASSEMBLY] => return stage_assembly(&mut broker),
-            [STAGE_REPOSITORY_ASSEMBLY] => return stage_repository_assembly(&mut broker),
+            [STAGE_ASSEMBLY] if !package_builder => return stage_assembly(&mut broker),
+            [STAGE_REPOSITORY_ASSEMBLY] if !package_builder => {
+                return stage_repository_assembly(&mut broker);
+            }
             _ => return Err(io::ErrorKind::InvalidData.into()),
         }
         let tcp_port = u16::from_be_bytes(p::read(&mut broker)?);
@@ -301,12 +330,55 @@ mod guest {
 
         let mut sibling_canary = None;
         let mut artifact_hardlink_armed = false;
+        let mut oci_mounted = false;
         loop {
-            match p::read::<1>(&mut broker) {
+            let opcode = p::read::<1>(&mut broker);
+            if package_builder
+                && matches!(&opcode, Ok([tag]) if !matches!(*tag,
+                ECHO | GUEST_IPV4_ROUTE_PROBE_V1 | GUEST_IPV6_PROBE_V1
+                | GUEST_UDP_ROUTE_LOOKUP_PROBE_V1 | GUEST_MANAGEMENT_DEVICES_PROBE_V1
+                | GUEST_VIRTIO_BROKER_OPEN_DENIAL | area51::research_packages::BUILD_PACKAGE_BASE))
+            {
+                return Err(io::ErrorKind::PermissionDenied.into());
+            }
+            match opcode {
+                #[cfg(target_arch = "x86_64")]
+                Ok([area51::research_packages::BUILD_PACKAGE_BASE]) if package_builder => {
+                    super::offline_packages::build_package_base(&mut broker)?;
+                    return hold_repository_guest(&mut broker);
+                }
                 Ok([STAGE_ASSEMBLY]) => return stage_assembly(&mut broker),
                 Ok([STAGE_REPOSITORY_ASSEMBLY]) => return stage_repository_assembly(&mut broker),
+                Ok([area51::hangar_environment::MOUNT_OCI_BACKING]) if !oci_mounted => {
+                    super::oci_backing::mount_oci_base()?;
+                    oci_mounted = true;
+                    broker.write_all(&[REPLY])?;
+                }
+                #[cfg(target_arch = "aarch64")]
+                Ok([area51::hangar_environment::OCI_PORTABILITY_CHECKSUM]) if oci_mounted => {
+                    super::oci_backing::apple_portability_fixture(&mut broker)?;
+                    return hold_repository_guest(&mut broker);
+                }
+                #[cfg(target_arch = "aarch64")]
+                Ok([area51::oci_provision_wire::MATERIALIZE_OCI]) if oci_mounted => {
+                    super::oci_provision::materialize(&mut broker)?;
+                    return hold_repository_guest(&mut broker);
+                }
+                #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+                Ok([opcode @ (RUN_REPOSITORY_NATIVE | RUN_REPOSITORY_PATCH)]) if oci_mounted => {
+                    repository_native::run_guest_with_tools(
+                        &mut broker,
+                        opcode == RUN_REPOSITORY_PATCH,
+                        &mut super::oci_backing::ReviewedTools,
+                    )?;
+                    return hold_repository_guest(&mut broker);
+                }
                 Ok([RUN_REPOSITORY_NATIVE]) => {
                     repository_native::run_guest(&mut broker)?;
+                    return hold_repository_guest(&mut broker);
+                }
+                Ok([RUN_REPOSITORY_PATCH]) => {
+                    repository_native::run_guest_patch(&mut broker)?;
                     return hold_repository_guest(&mut broker);
                 }
                 Ok([RUN_REPOSITORY_CHECK]) => {
@@ -315,6 +387,48 @@ mod guest {
                 }
                 Ok([area51::repository_clearance_receipt::RUN_REPOSITORY_CLEARANCE]) => {
                     area51::repository_clearance_receipt::run_guest(&mut broker)?;
+                    return hold_repository_guest(&mut broker);
+                }
+                #[cfg(target_arch = "x86_64")]
+                Ok([area51::research_staging::STAGE_RESEARCH_REFERENCE]) => {
+                    super::research_reference::run(&mut broker)?;
+                    return hold_repository_guest(&mut broker);
+                }
+                #[cfg(target_arch = "x86_64")]
+                Ok([area51::research_observation::OBSERVE_RESEARCH_REFERENCE]) => {
+                    super::research_reference::observe(&mut broker)?;
+                    return hold_repository_guest(&mut broker);
+                }
+                #[cfg(target_arch = "x86_64")]
+                Ok([area51::clean_room_wire::OBSERVE_OCI_REFERENCE]) => {
+                    super::research_reference::observe_oci(&mut broker)?;
+                    return hold_repository_guest(&mut broker);
+                }
+                #[cfg(target_arch = "x86_64")]
+                Ok([area51::clean_room_wire::OBSERVE_PROVISIONED_REFERENCE]) => {
+                    super::research_reference::observe_provisioned(&mut broker, None)?;
+                    return hold_repository_guest(&mut broker);
+                }
+                #[cfg(target_arch = "x86_64")]
+                Ok([area51::clean_room_wire::ANALYZE_PROVISIONED_REFERENCE]) => {
+                    let [query] = area51::protocol::read(&mut broker)?;
+                    let query = area51::research_observation::BinaryAnalysis::decode(query)?;
+                    super::research_reference::observe_provisioned(&mut broker, Some(query))?;
+                    return hold_repository_guest(&mut broker);
+                }
+                #[cfg(target_arch = "x86_64")]
+                Ok([area51::clean_room_wire::IMPLEMENTATION_SPEC]) => {
+                    super::research_reference::spec_only(&mut broker)?;
+                    return hold_repository_guest(&mut broker);
+                }
+                #[cfg(target_arch = "x86_64")]
+                Ok([area51::clean_room_wire::VERIFY_REPLACEMENT]) => {
+                    super::research_reference::verify(&mut broker, prepare_compiler_workspace)?;
+                    return hold_repository_guest(&mut broker);
+                }
+                #[cfg(target_arch = "x86_64")]
+                Ok([area51::clean_room_wire::PROBE_OCI_BASE]) => {
+                    super::research_reference::probe_oci_base(&mut broker)?;
                     return hold_repository_guest(&mut broker);
                 }
                 Ok([ECHO]) => {
@@ -375,6 +489,26 @@ mod guest {
                         CONTRACTOR_FAILED
                     };
                     broker.write_all(&[reply])?;
+                }
+                Ok([CLAUDE_OCI_FIXTURE]) if oci_mounted => {
+                    super::claude_preflight::run()?;
+                    broker.write_all(&[REPLY])?;
+                    let capsule = TaskCapsule::read(&mut broker)?;
+                    if capsule.brief() != CLAUDE_OCI_BRIEF {
+                        return Err(io::Error::new(
+                            io::ErrorKind::InvalidData,
+                            "invalid signed-out Claude OCI capsule",
+                        ));
+                    }
+                    broker.write_all(&[REPLY])?;
+                    match super::claude_read_scope::run_oci(&mut broker) {
+                        Ok(replacement) => {
+                            broker.write_all(&[REPLY])?;
+                            p::write_bounded_bytes(&mut broker, &replacement)?;
+                        }
+                        Err(stage) => broker.write_all(&[CONTRACTOR_FAILED, stage])?,
+                    }
+                    return hold_repository_guest(&mut broker);
                 }
                 Ok([CLAUDE_CODING_FIXTURE]) => {
                     let base = p::read::<2>(&mut broker)?;
@@ -497,21 +631,25 @@ mod guest {
                     [
                         mode @ (CONTRACTOR_RUN
                         | CONTRACTOR_PROBE_DELEGATION
-                        | CONTRACTOR_ARTIFACT_RUN),
+                        | CONTRACTOR_ARTIFACT_RUN
+                        | CONTRACTOR_ENVIRONMENT_RUN),
                     ],
                 ) => {
-                    let capsule = if mode == CONTRACTOR_ARTIFACT_RUN {
-                        let capsule = TaskCapsule::read(&mut broker)?;
-                        capsule.write(&mut broker)?;
-                        Some(capsule)
-                    } else {
-                        None
-                    };
-                    let result = super::contractor::run(
-                        &mut broker,
-                        mode == CONTRACTOR_PROBE_DELEGATION,
-                        capsule,
-                    );
+                    if mode == CONTRACTOR_ENVIRONMENT_RUN && !oci_mounted {
+                        return Err(io::Error::new(
+                            io::ErrorKind::PermissionDenied,
+                            "Codex OCI requires the reviewed mount before capsule delivery",
+                        ));
+                    }
+                    let capsule =
+                        if matches!(mode, CONTRACTOR_ARTIFACT_RUN | CONTRACTOR_ENVIRONMENT_RUN) {
+                            let capsule = TaskCapsule::read(&mut broker)?;
+                            capsule.write(&mut broker)?;
+                            Some(capsule)
+                        } else {
+                            None
+                        };
+                    let result = super::contractor::run(&mut broker, mode, capsule);
                     let (kind, body) = match result {
                         Ok(text) => (CONTRACTOR_COMPLETED, text),
                         Err(error) => (CONTRACTOR_FAILED, error.to_string()),
@@ -1026,7 +1164,29 @@ mod guest {
         broker.write_all(&[REPOSITORY_ASSEMBLY_STAGED])?;
         plan.write(broker)?;
         p::expect(broker, RUN_REPOSITORY_ASSEMBLY)?;
-        let outcome = if plan.oracle_case().is_some() {
+        if plan.offline_cargo_pins().is_some() {
+            match super::repository::run_offline_cargo(&plan, prepare_compiler_workspace) {
+                Ok(lock) => {
+                    broker.write_all(&[REPOSITORY_ASSEMBLY_CARGO_LOCK])?;
+                    broker.write_all(&(lock.len() as u32).to_be_bytes())?;
+                    broker.write_all(&lock)?;
+                }
+                Err(error) => {
+                    broker.write_all(&[REPOSITORY_ASSEMBLY_FAILED])?;
+                    let text = error.to_string();
+                    let bytes = text.as_bytes();
+                    p::write_bounded_bytes(
+                        broker,
+                        &bytes[..bytes.len().min(agent::MAX_ARTIFACT_BYTES)],
+                    )?;
+                }
+            }
+            return hold_repository_guest(broker);
+        }
+        let outcome = if plan.is_python_check() {
+            super::repository::run_reviewed_python_check(&plan, prepare_compiler_workspace)
+                .map(Some)
+        } else if plan.oracle_case().is_some() {
             super::repository::run_reviewed_rust_oracle(&plan, prepare_compiler_workspace).map(Some)
         } else {
             super::repository::run_reviewed_rust_tests(&plan, prepare_compiler_workspace)

@@ -14,12 +14,11 @@ use std::{
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use super::assistant::{ChatOutput, MAX_OUTPUT, Thinking, render_delta};
+use super::assistant::{CHAT_DEADLINE, ChatOutput, MAX_OUTPUT, Thinking, render_delta};
 use crate::Result;
 
-const DEADLINE: Duration = Duration::from_secs(90);
-const MAX_FRAME: usize = 128 * 1024;
-const MAX_WIRE: usize = 2 * 1024 * 1024;
+const MAX_FRAME: usize = 32 * 1024 * 1024;
+const MAX_WIRE: usize = 64 * 1024 * 1024;
 const CODEX_FEATURES: [&str; 7] = [
     "shell_tool",
     "apps",
@@ -49,7 +48,7 @@ fn codex_start(
     for name in disabled {
         command.args(["-c", &format!("mcp_servers.{name}.enabled=false")]);
     }
-    let mut rpc = codex_connect(command, DEADLINE)?;
+    let mut rpc = codex_connect(command, CHAT_DEADLINE)?;
     let effective = rpc.call(3, "config/read", json!({"includeLayers":false,"cwd":cwd}))?;
     let config = &effective["config"];
     if config["web_search"] != "disabled"
@@ -347,7 +346,7 @@ fn id(value: &Value) -> Result<&str> {
 fn append(answer: &mut String, delta: Option<&str>, output: &mut impl ChatOutput) -> Result<()> {
     let delta = delta.ok_or("Assistant client returned an invalid text frame.")?;
     if answer.len() + delta.len() > MAX_OUTPUT {
-        return Err("Assistant output exceeds its bound.".into());
+        return Err("Director reply exceeded the 4 MiB text limit.".into());
     }
     if delta.is_empty() {
         return Ok(());
@@ -396,7 +395,7 @@ impl JsonChild {
             child,
             socket: BufReader::new(DeadlineSocket {
                 sock: local,
-                deadline: Instant::now() + DEADLINE,
+                deadline: Instant::now() + CHAT_DEADLINE,
             }),
             bytes: 0,
         })

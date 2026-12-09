@@ -27,6 +27,8 @@ struct PromptReview {
 
 pub(super) struct Chats {
     store: Store,
+    state: std::path::PathBuf,
+    director: [u8; 16],
     head: Option<ChatHead>,
     prompt: SystemPrompt,
     default_prompt: SystemPrompt,
@@ -34,11 +36,24 @@ pub(super) struct Chats {
 }
 
 impl Chats {
+    pub(super) fn react_to_alert(
+        &self,
+        assistant: &mut Assistant,
+        alert: &super::operator::Alert,
+        output: &mut impl ChatOutput,
+    ) -> Result<()> {
+        let instructions = assistant.session_instructions(&self.store.prompt()?.0);
+        let reply = assistant.reply(&instructions, &alert.briefing(), output)?;
+        assistant.finish_operator_alert(alert, &reply)
+    }
+
     pub(super) fn open(state: &Path, director: [u8; 16]) -> Result<Self> {
         let store = Store::new(state, director);
         let prompt = store.prompt()?;
         Ok(Self {
             store,
+            state: state.to_owned(),
+            director,
             head: None,
             default_prompt: prompt.clone(),
             prompt,
@@ -102,11 +117,41 @@ impl Chats {
         });
         self.save_last(assistant, scope, &label)?;
 
-        let instructions = effective_instructions(&self.prompt.0, assistant.public_help_enabled());
-        let response = assistant.reply(&instructions, prompt, output)?;
+        let plan_turn = assistant.prepare_plan_chat(&self.state, self.director, prompt, output)?;
+        if let super::assistant::PlanTurn::Notice(content) = plan_turn {
+            assistant.history.push(Message {
+                role: Role::Assistant,
+                content: content.into(),
+            });
+            return self.save_last(assistant, scope, &label);
+        }
+
+        if let Err(error) = assistant.begin_operator_instruction(&self.state, self.director, prompt)
+        {
+            writeln!(
+                output,
+                "Direct AREA51 actions unavailable: {}",
+                error.to_string().escape_debug()
+            )?;
+        }
+        let instructions = assistant.session_instructions(&self.prompt.0);
+        let dispatch_prompt = if matches!(plan_turn, super::assistant::PlanTurn::Run) {
+            format!(
+                "{instructions}\nAREA51 has already bound the exact plan that the Director authorized in this message. Begin executing it now using area51_operate. First inspect list, then start the ready actions and report their actual state. No more confirmation is needed."
+            )
+        } else if assistant.watches_operator() && super::operator::review_only(prompt) {
+            format!(
+                "{instructions}\nReview-only turn. Do not start or change anything. If the Director asks for a plan, use the matching typed drafting action from the tool catalog before answering. Use generic propose only when no typed workflow applies. A plain-text plan is not registered. Only after a tool returns awaiting_director_confirmation should you say the Director can confirm the plan."
+            )
+        } else {
+            instructions
+        };
+        let response = assistant.reply(&dispatch_prompt, prompt, output);
+        assistant.end_operator_instruction(output)?;
+        assistant.show_chat_proposal(output)?;
         assistant.history.push(Message {
             role: Role::Assistant,
-            content: response,
+            content: response?,
         });
         self.save_last(assistant, scope, &label)?;
         Ok(())
@@ -180,7 +225,7 @@ impl Chats {
             ("/prompt", "") | ("/prompt", "show") => {
                 let prompt = self.shown_prompt()?;
                 writeln!(out, "Effective Director system prompt")?;
-                render_delta(&effective_instructions(&prompt.0, assistant.public_help_enabled()), out)?;
+                render_delta(&assistant.session_instructions(&prompt.0), out)?;
                 writeln!(out, "\nUse /prompt export FILE, edit FILE in your editor, then /prompt edit FILE.")?;
                 writeln!(out, "Use /prompt reset to review restoring the built-in prompt.")?;
                 Ok(None)

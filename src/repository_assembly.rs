@@ -8,19 +8,28 @@ use crate::{
     repository_oracle::{OracleCase, OraclePlan},
 };
 
+mod cargo;
+pub use cargo::{MAX_CARGO_LOCK_BYTES, OfflineCargoPins, offline_cargo_vendor_digest};
+
 pub const STAGE_REPOSITORY_ASSEMBLY: u8 = 89;
 pub const REPOSITORY_ASSEMBLY_STAGED: u8 = 1;
 pub const RUN_REPOSITORY_ASSEMBLY: u8 = 2;
 pub const REPOSITORY_ASSEMBLY_PASSED: u8 = 3;
 pub const REPOSITORY_ASSEMBLY_FAILED: u8 = 4;
 pub const REPOSITORY_ASSEMBLY_OBSERVED: u8 = 5;
+pub const REPOSITORY_ASSEMBLY_CARGO_LOCK: u8 = 6;
 
 const VERSION: u8 = 1;
+const PATCH_TEST_VERSION: u8 = 2;
+const OFFLINE_CARGO_VERSION: u8 = 3;
+const PYTHON_CHECK_VERSION: u8 = 4;
 const RUST_2024_TEST_RECIPE: u8 = 1;
 const RUST_2024_EXECUTE_ORACLE_RECIPE: u8 = 2;
+const OFFLINE_CARGO_RECIPE: u8 = 3;
+const PYTHON_CHECK_RECIPE: u8 = 4;
 const MAX_FILES: usize = 8;
-const MAX_FILE_BYTES: usize = 4096;
-const MAX_SOURCE_BYTES: usize = 32_768;
+const MAX_FILE_BYTES: usize = crate::repository_capsule::MAX_REPOSITORY_OUTPUT_BYTES;
+const MAX_SOURCE_BYTES: usize = MAX_FILES * MAX_FILE_BYTES;
 
 /// The exact staged sources, entry, and fixed reviewed Rust recipe.
 #[derive(Debug, Eq, PartialEq)]
@@ -28,11 +37,57 @@ pub struct RepositoryAssembly {
     entry: RepositoryPath,
     files: Vec<(RepositoryPath, Vec<u8>)>,
     oracle: Option<OracleCase>,
+    patch_test: bool,
+    cargo: Option<OfflineCargoPins>,
+    python: bool,
 }
 
 impl RepositoryAssembly {
     pub fn new(entry: RepositoryPath, files: Vec<(RepositoryPath, Vec<u8>)>) -> io::Result<Self> {
-        if !(1..=MAX_FILES).contains(&files.len())
+        Self::bounded(entry, files, false, None, false)
+    }
+
+    /// A separately reviewed verification stage for a bounded patch candidate.
+    /// It uses the fixed Rust test recipe, not arbitrary guest commands.
+    pub fn new_patch_test(
+        entry: RepositoryPath,
+        files: Vec<(RepositoryPath, Vec<u8>)>,
+    ) -> io::Result<Self> {
+        Self::bounded(entry, files, true, None, false)
+    }
+
+    pub fn new_offline_cargo(
+        files: Vec<(RepositoryPath, Vec<u8>)>,
+        pins: OfflineCargoPins,
+    ) -> io::Result<Self> {
+        Self::bounded(
+            RepositoryPath::new("Cargo.toml")?,
+            files,
+            false,
+            Some(pins),
+            false,
+        )
+    }
+
+    pub fn new_python_check(
+        entry: RepositoryPath,
+        files: Vec<(RepositoryPath, Vec<u8>)>,
+        case: OracleCase,
+    ) -> io::Result<Self> {
+        let mut plan = Self::bounded(entry, files, false, None, true)?;
+        plan.oracle = Some(case);
+        Ok(plan)
+    }
+
+    fn bounded(
+        entry: RepositoryPath,
+        files: Vec<(RepositoryPath, Vec<u8>)>,
+        patch_test: bool,
+        cargo: Option<OfflineCargoPins>,
+        python: bool,
+    ) -> io::Result<Self> {
+        let (file_count, file_size, source_size) = limits(patch_test || cargo.is_some() || python);
+        if !(1..=file_count).contains(&files.len())
             || files.windows(2).any(|pair| pair[0].0 >= pair[1].0)
         {
             return Err(invalid(
@@ -40,21 +95,26 @@ impl RepositoryAssembly {
             ));
         }
         if !files.iter().any(|(path, _)| *path == entry) {
-            return Err(invalid("Assembly entry has no exact reviewed Rust source"));
+            return Err(invalid("Assembly entry has no exact reviewed file"));
         }
         let mut total = 0;
         for (index, (path, bytes)) in files.iter().enumerate() {
-            if !path.as_str().ends_with(".rs")
-                || !(1..=MAX_FILE_BYTES).contains(&bytes.len())
+            let path_allowed = if cargo.is_some() {
+                cargo::allowed_path(path)
+            } else {
+                path.as_str().ends_with(if python { ".py" } else { ".rs" })
+            };
+            if !path_allowed
+                || !(1..=file_size).contains(&bytes.len())
                 || bytes.contains(&0)
                 || std::str::from_utf8(bytes).is_err()
             {
                 return Err(invalid(
-                    "Assembly source must be bounded NUL-free UTF-8 Rust",
+                    "Assembly stage requires bounded NUL-free UTF-8 and recipe paths",
                 ));
             }
             total += bytes.len();
-            if total > MAX_SOURCE_BYTES
+            if total > source_size
                 || files[..index]
                     .iter()
                     .any(|(earlier, _)| paths_alias(earlier, path))
@@ -62,10 +122,16 @@ impl RepositoryAssembly {
                 return Err(invalid("Assembly sources exceed their byte bound or alias"));
             }
         }
+        if let Some(pins) = cargo {
+            cargo::check(&files, pins)?;
+        }
         Ok(Self {
             entry,
             files,
             oracle: None,
+            patch_test,
+            cargo,
+            python,
         })
     }
 
@@ -82,6 +148,14 @@ impl RepositoryAssembly {
 
     pub fn oracle_case(&self) -> Option<&OracleCase> {
         self.oracle.as_ref()
+    }
+
+    pub fn offline_cargo_pins(&self) -> Option<OfflineCargoPins> {
+        self.cargo
+    }
+
+    pub fn is_python_check(&self) -> bool {
+        self.python
     }
 
     pub fn entry(&self) -> &RepositoryPath {
@@ -107,17 +181,40 @@ impl RepositoryAssembly {
     }
 
     pub fn write(&self, stream: &mut impl Write) -> io::Result<()> {
-        let recipe = if self.oracle.is_some() {
+        let recipe = if self.python {
+            PYTHON_CHECK_RECIPE
+        } else if self.cargo.is_some() {
+            OFFLINE_CARGO_RECIPE
+        } else if self.oracle.is_some() {
             RUST_2024_EXECUTE_ORACLE_RECIPE
         } else {
             RUST_2024_TEST_RECIPE
         };
-        stream.write_all(&[VERSION, recipe])?;
+        stream.write_all(&[
+            if self.python {
+                PYTHON_CHECK_VERSION
+            } else if self.cargo.is_some() {
+                OFFLINE_CARGO_VERSION
+            } else if self.patch_test {
+                PATCH_TEST_VERSION
+            } else {
+                VERSION
+            },
+            recipe,
+        ])?;
+        if let Some(pins) = self.cargo {
+            stream.write_all(&pins.vendor_sha256)?;
+            stream.write_all(&pins.expected_lock_sha256)?;
+        }
         self.entry.write(stream)?;
         stream.write_all(&[self.files.len() as u8])?;
         for (path, bytes) in &self.files {
             path.write(stream)?;
-            stream.write_all(&(bytes.len() as u16).to_be_bytes())?;
+            if self.patch_test || self.cargo.is_some() || self.python {
+                stream.write_all(&(bytes.len() as u32).to_be_bytes())?;
+            } else {
+                stream.write_all(&(bytes.len() as u16).to_be_bytes())?;
+            }
             stream.write_all(bytes)?;
         }
         if let Some(case) = &self.oracle {
@@ -129,26 +226,50 @@ impl RepositoryAssembly {
     /// Read one stage, leaving the next broker frame untouched.
     pub fn read(stream: &mut impl Read) -> io::Result<Self> {
         let [version, recipe] = protocol::read::<2>(stream)?;
-        if version != VERSION
-            || !matches!(
-                recipe,
+        let patch_test = version == PATCH_TEST_VERSION;
+        let offline = (version, recipe) == (OFFLINE_CARGO_VERSION, OFFLINE_CARGO_RECIPE);
+        let python = (version, recipe) == (PYTHON_CHECK_VERSION, PYTHON_CHECK_RECIPE);
+        if !matches!(
+            (version, recipe),
+            (
+                VERSION,
                 RUST_2024_TEST_RECIPE | RUST_2024_EXECUTE_ORACLE_RECIPE
-            )
-        {
+            ) | (PATCH_TEST_VERSION, RUST_2024_TEST_RECIPE)
+                | (OFFLINE_CARGO_VERSION, OFFLINE_CARGO_RECIPE)
+                | (PYTHON_CHECK_VERSION, PYTHON_CHECK_RECIPE)
+        ) {
             return Err(invalid("unsupported Assembly stage version or recipe"));
         }
+        let cargo = if offline {
+            Some(OfflineCargoPins {
+                vendor_sha256: protocol::read(stream)?,
+                expected_lock_sha256: protocol::read(stream)?,
+            })
+        } else {
+            None
+        };
+        let (file_count, file_size, source_size) = limits(patch_test || offline || python);
         let entry = RepositoryPath::read(stream)?;
+        if offline && entry.as_str() != "Cargo.toml" {
+            return Err(invalid(
+                "offline Cargo stage requires the exact root manifest entry",
+            ));
+        }
         let [count] = protocol::read(stream)?;
         let count = usize::from(count);
-        if !(1..=MAX_FILES).contains(&count) {
+        if !(1..=file_count).contains(&count) {
             return Err(invalid("Assembly stage source count exceeds its bound"));
         }
         let mut files = Vec::with_capacity(count);
-        let mut remaining = MAX_SOURCE_BYTES;
+        let mut remaining = source_size;
         for _ in 0..count {
             let path = RepositoryPath::read(stream)?;
-            let size = usize::from(u16::from_be_bytes(protocol::read(stream)?));
-            if !(1..=MAX_FILE_BYTES.min(remaining)).contains(&size) {
+            let size = if patch_test || offline || python {
+                u32::from_be_bytes(protocol::read(stream)?) as usize
+            } else {
+                usize::from(u16::from_be_bytes(protocol::read(stream)?))
+            };
+            if !(1..=file_size.min(remaining)).contains(&size) {
                 return Err(invalid("Assembly stage source length exceeds its bound"));
             }
             let mut bytes = vec![0; size];
@@ -156,27 +277,63 @@ impl RepositoryAssembly {
             remaining -= size;
             files.push((path, bytes));
         }
-        if recipe == RUST_2024_EXECUTE_ORACLE_RECIPE {
+        if recipe == RUST_2024_EXECUTE_ORACLE_RECIPE || python {
             let oracle = OraclePlan::read(stream)?;
             let [case] = oracle.cases() else {
                 return Err(invalid(
                     "Assembly Oracle recipe requires exactly one case per guest",
                 ));
             };
-            Self::new_oracle(entry, files, case.clone())
+            if python {
+                Self::new_python_check(entry, files, case.clone())
+            } else {
+                Self::new_oracle(entry, files, case.clone())
+            }
         } else {
-            Self::new(entry, files)
+            Self::bounded(entry, files, patch_test, cargo, false)
         }
     }
 
     /// Check the guest's bounded canonical readback against the reviewed stage.
     pub fn verify_receipt(&self, stream: &mut impl Read) -> io::Result<()> {
-        if &Self::read(stream)? != self {
-            return Err(invalid(
-                "Assembly receipt differs from the exact reviewed stage",
-            ));
+        // Use only lengths from the trusted stage. A legacy receipt must
+        // not be able to select the larger patch wire format, nor can a
+        // malformed length make the host read past the expected frame.
+        self.write(&mut ExactReceipt(stream))
+    }
+}
+
+struct ExactReceipt<'a, R>(&'a mut R);
+
+impl<R: Read> Write for ExactReceipt<'_, R> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let mut buffer = [0; 8192];
+        for chunk in bytes.chunks(buffer.len()) {
+            let received = &mut buffer[..chunk.len()];
+            self.0.read_exact(received)?;
+            if received != chunk {
+                return Err(invalid(
+                    "Assembly receipt differs from the exact reviewed stage",
+                ));
+            }
         }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
         Ok(())
+    }
+}
+
+fn limits(patch_test: bool) -> (usize, usize, usize) {
+    if patch_test {
+        (
+            crate::repository_capsule::MAX_PATCH_INPUTS,
+            crate::source_bundle::MAX_REPOSITORY_SOURCE_BYTES,
+            crate::source_bundle::MAX_CHECKOUT_STAGED_BYTES,
+        )
+    } else {
+        (MAX_FILES, MAX_FILE_BYTES, MAX_SOURCE_BYTES)
     }
 }
 
@@ -210,6 +367,82 @@ mod tests {
     }
 
     #[test]
+    fn python_check_is_a_distinct_bounded_recipe() -> io::Result<()> {
+        use sha2::{Digest, Sha256};
+        let entry = path("check.py");
+        let case = OracleCase::new(
+            vec!["2".into()],
+            vec![],
+            3,
+            Sha256::digest(b"ok\n").into(),
+            0,
+        )?;
+        let files = vec![(entry.clone(), b"print('ok')\n".to_vec())];
+        assert!(
+            RepositoryAssembly::new_oracle(entry.clone(), files.clone(), case.clone()).is_err()
+        );
+        let plan = RepositoryAssembly::new_python_check(entry, files, case)?;
+        let mut encoded = plan.encode()?;
+        assert!(plan.is_python_check());
+        assert_eq!(RepositoryAssembly::from_bytes(&encoded)?, plan);
+        encoded[1] = RUST_2024_EXECUTE_ORACLE_RECIPE;
+        assert!(RepositoryAssembly::from_bytes(&encoded).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn offline_cargo_plan_binds_the_vendor_and_lock_pins() -> io::Result<()> {
+        use sha2::{Digest, Sha256};
+        let inputs = vec![
+            (path("Cargo.lock"), b"old lock".to_vec()),
+            (path("Cargo.toml"), b"reviewed manifest".to_vec()),
+            source("src/lib.rs"),
+            (path("vendor/units/Cargo.toml"), b"vetted manifest".to_vec()),
+            source("vendor/units/src/lib.rs"),
+        ];
+        let pins = OfflineCargoPins {
+            vendor_sha256: offline_cargo_vendor_digest(&inputs)?,
+            expected_lock_sha256: Sha256::digest(b"new lock").into(),
+        };
+        let plan = RepositoryAssembly::new_offline_cargo(inputs.clone(), pins)?;
+        let encoded = plan.encode()?;
+        assert_eq!(RepositoryAssembly::from_bytes(&encoded)?, plan);
+        assert!(RepositoryAssembly::from_bytes(&encoded[..encoded.len() - 1]).is_err());
+
+        let mut tampered = inputs.clone();
+        tampered[4].1.push(b' ');
+        assert!(RepositoryAssembly::new_offline_cargo(tampered, pins).is_err());
+        let mut absent = inputs.clone();
+        absent.remove(3);
+        assert!(RepositoryAssembly::new_offline_cargo(absent, pins).is_err());
+        let unchanged = OfflineCargoPins {
+            expected_lock_sha256: Sha256::digest(b"old lock").into(),
+            ..pins
+        };
+        assert!(RepositoryAssembly::new_offline_cargo(inputs, unchanged).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn patch_verifier_assembly_accepts_megabyte_source_without_weakening_legacy() -> io::Result<()>
+    {
+        let entry = path("src/lib.rs");
+        let mut code = b"#[test]\nfn okay() { assert!(true); }\n// ".to_vec();
+        code.resize(1024 * 1024, b'x');
+        let files = vec![(entry.clone(), code)];
+        assert!(RepositoryAssembly::new(entry.clone(), files.clone()).is_err());
+        let plan = RepositoryAssembly::new_patch_test(entry, files)?;
+        let encoded = plan.encode()?;
+        assert_eq!(encoded[0], PATCH_TEST_VERSION);
+        assert_eq!(RepositoryAssembly::from_bytes(&encoded)?, plan);
+        assert!(RepositoryAssembly::from_bytes(&encoded[..encoded.len() - 1]).is_err());
+        let mut crossed = encoded;
+        crossed[1] = RUST_2024_EXECUTE_ORACLE_RECIPE;
+        assert!(RepositoryAssembly::from_bytes(&crossed).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn repository_assembly_requires_exact_canonical_stage_and_receipt() -> io::Result<()> {
         let plan = RepositoryAssembly::new(
             path("src/tests.rs"),
@@ -238,6 +471,11 @@ mod tests {
             plan.verify_receipt(&mut crossed.encode()?.as_slice())
                 .is_err()
         );
+        let v2 = RepositoryAssembly::new_patch_test(plan.entry().clone(), plan.files().to_vec())?;
+        let crossed = v2.encode()?;
+        let mut stream = crossed.as_slice();
+        assert!(plan.verify_receipt(&mut stream).is_err());
+        assert_eq!(stream, &crossed[2..]);
         Ok(())
     }
 

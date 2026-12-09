@@ -7,7 +7,7 @@ use std::{
 use area51::{
     agent_runtime::AgentRuntime,
     capsule::TaskCapsule,
-    protocol::{self, CONTRACTOR_ARTIFACT_RUN, CONTRACTOR_COMPLETED},
+    protocol::{self, CONTRACTOR_ARTIFACT_RUN, CONTRACTOR_COMPLETED, CONTRACTOR_ENVIRONMENT_RUN},
 };
 
 use crate::{
@@ -19,6 +19,7 @@ use super::super::dispatch_contractor_with_stop;
 
 pub(super) struct CodexRuntime<'a, Gate, Acknowledge, Exchange> {
     pub(super) capsule: &'a TaskCapsule,
+    pub(super) environment: bool,
     pub(super) require_active: Gate,
     pub(super) acknowledge: Acknowledge,
     pub(super) exchange: Exchange,
@@ -29,10 +30,10 @@ pub(super) struct CodexArtifact<Delivery> {
     pub(super) delivery: Delivery,
 }
 
-impl<Gate, Acknowledge, Exchange, Delivery> AgentRuntime<UnixStream>
+impl<Gate, Acknowledge, Exchange, Delivery, Guard> AgentRuntime<UnixStream>
     for CodexRuntime<'_, Gate, Acknowledge, Exchange>
 where
-    Gate: Fn() -> io::Result<()>,
+    Gate: Fn() -> io::Result<Guard>,
     Acknowledge: FnOnce() -> io::Result<()>,
     Exchange: FnOnce(&mut CodexWire<'_>, &[u8]) -> Result<Option<Delivery>>,
 {
@@ -40,12 +41,14 @@ where
     type Error = Box<dyn std::error::Error>;
 
     fn dispatch(self, broker: &mut UnixStream) -> Result<Self::Output> {
-        (self.require_active)()?;
-        let mut wire = CodexWire::start(broker, self.capsule)?;
+        let guard = (self.require_active)()?;
+        let mut wire = CodexWire::send_capsule(broker, self.capsule, self.environment)?;
+        drop(guard);
+        wire.require_capsule(self.capsule)?;
         (self.acknowledge)()?;
         let request = protocol::contractor_request(Some(self.capsule));
         wire.require_request(&request)?;
-        (self.require_active)()?;
+        drop((self.require_active)()?);
         let Some(delivery) = (self.exchange)(&mut wire, &request)? else {
             return Ok(None);
         };
@@ -60,14 +63,26 @@ where
 pub(super) struct CodexWire<'a>(&'a mut UnixStream);
 
 impl<'a> CodexWire<'a> {
-    fn start(stream: &'a mut UnixStream, capsule: &TaskCapsule) -> Result<Self> {
+    fn send_capsule(
+        stream: &'a mut UnixStream,
+        capsule: &TaskCapsule,
+        environment: bool,
+    ) -> Result<Self> {
         stream.set_read_timeout(Some(Duration::from_secs(25)))?;
-        stream.write_all(&[CONTRACTOR_ARTIFACT_RUN])?;
+        stream.write_all(&[if environment {
+            CONTRACTOR_ENVIRONMENT_RUN
+        } else {
+            CONTRACTOR_ARTIFACT_RUN
+        }])?;
         capsule.write(stream)?;
-        if TaskCapsule::read(stream)? != *capsule {
+        Ok(Self(stream))
+    }
+
+    fn require_capsule(&mut self, capsule: &TaskCapsule) -> Result<()> {
+        if TaskCapsule::read(self.0)? != *capsule {
             return Err("managed Codex did not acknowledge the exact capsule".into());
         }
-        Ok(Self(stream))
+        Ok(())
     }
 
     fn require_request(&mut self, expected: &[u8]) -> Result<()> {
@@ -78,6 +93,14 @@ impl<'a> CodexWire<'a> {
     }
 
     pub(super) fn provider_sink(&mut self) -> &mut impl Write {
+        self.0
+    }
+
+    #[cfg(any(
+        all(target_os = "linux", target_arch = "x86_64"),
+        all(target_os = "macos", target_arch = "aarch64")
+    ))]
+    pub(super) fn environment_channel(&mut self) -> &mut UnixStream {
         self.0
     }
 
@@ -161,6 +184,7 @@ mod tests {
             let result = with_broker_stop_watch(&state, execution, &mut broker, |broker| {
                 CodexRuntime {
                     capsule: &capsule,
+                    environment: false,
                     require_active: || ledger.require_active_execution(execution),
                     acknowledge: || panic!("partial receipt must not be acknowledged"),
                     exchange: |_: &mut CodexWire<'_>, _: &[u8]| -> Result<Option<()>> {
@@ -223,6 +247,7 @@ mod tests {
         let artifact = with_broker_stop_watch(&state, execution, &mut broker, |broker| {
             CodexRuntime {
                 capsule: &capsule,
+                environment: false,
                 require_active: || ledger.require_active_execution(execution),
                 acknowledge: || ledger.acknowledge(execution),
                 exchange: |_: &mut CodexWire<'_>, _: &[u8]| Ok(Some(())),
@@ -249,6 +274,7 @@ mod tests {
         let dispatch = |broker: &mut UnixStream| {
             CodexRuntime {
                 capsule: &capsule,
+                environment: false,
                 require_active: || Ok(()),
                 acknowledge: || {
                     acknowledged.set(true);
@@ -300,6 +326,7 @@ mod tests {
             let events = RefCell::new(Vec::new());
             let runtime = CodexRuntime {
                 capsule: &capsule,
+                environment: false,
                 require_active: || {
                     let mut observed = events.borrow_mut();
                     if observed.is_empty() {
@@ -372,7 +399,8 @@ mod tests {
         protocol::write_bounded_bytes(&mut worker, &request)?;
         worker.write_all(&[CONTRACTOR_COMPLETED])?;
         protocol::write_bounded_bytes(&mut worker, b"exact artifact")?;
-        let mut wire = CodexWire::start(&mut broker, &capsule)?;
+        let mut wire = CodexWire::send_capsule(&mut broker, &capsule, false)?;
+        wire.require_capsule(&capsule)?;
         wire.require_request(&request)?;
         assert_eq!(wire.receive_artifact()?, b"exact artifact");
 
@@ -382,11 +410,10 @@ mod tests {
         let size = u16::try_from(MAX_ARTIFACT_BYTES + 1)?;
         worker.write_all(&size.to_be_bytes())?;
         worker.shutdown(Shutdown::Write)?;
+        let mut wire = CodexWire::send_capsule(&mut broker, &capsule, false)?;
+        wire.require_capsule(&capsule)?;
         assert_eq!(
-            CodexWire::start(&mut broker, &capsule)?
-                .receive_artifact()
-                .unwrap_err()
-                .kind(),
+            wire.receive_artifact().unwrap_err().kind(),
             io::ErrorKind::InvalidData
         );
         Ok(())

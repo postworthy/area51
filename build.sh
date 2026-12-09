@@ -20,12 +20,14 @@ krun_commit=c4d283c233bc0ae1993c289ec2a1b4da2242f1f8
 firmware_tag=v5.6.2
 export RUSTUP_TOOLCHAIN=1.96.0
 assembly_compiler=false
+assembly_python=false
 codex_contractor=false
 package=false
 package_command=
 for option in "$@"; do
     case "$option" in
         --assembly-compiler) assembly_compiler=true ;;
+        --assembly-python) assembly_compiler=true; assembly_python=true ;;
         --codex-contractor) codex_contractor=true ;;
         --package|--package-protected|--package-all)
             case "$option" in
@@ -38,7 +40,7 @@ for option in "$@"; do
             package_command=$selected_package_command
             package=true
             ;;
-        *) fail "usage: ./build.sh [--assembly-compiler] [--codex-contractor] [--package|--package-protected|--package-all]" ;;
+        *) fail "usage: ./build.sh [--assembly-compiler|--assembly-python] [--codex-contractor] [--package|--package-protected|--package-all]" ;;
     esac
 done
 
@@ -203,6 +205,10 @@ ln -s "$firmware_library" "$stage/runtime/$firmware_alias"
 if "$assembly_compiler"; then
     source "$repo/ops/build-assembly-compiler.sh"
     provision_assembly_compiler
+    if "$assembly_python"; then
+        source "$repo/ops/build-assembly-python.sh"
+        provision_assembly_python
+    fi
     mv "$stage/compiler-1.96.0" "$stage/runtime/"
 fi
 
@@ -225,6 +231,9 @@ fi
 if "$package"; then
     source "$repo/ops/stage-notices.sh"
     stage_notices
+    if [[ $guest_target == x86_64-unknown-linux-musl && $package_command != pack-build-protected ]]; then
+        bash "$repo/ops/stage-oci-unpacker.sh" "$stage"
+    fi
     if [[ $(uname -s) == Darwin ]]; then
         bash ops/stage-macos-vmm.sh "$stage" "$stage/area51-vmm.app" "${source_sha:0:10}"
     fi
@@ -239,6 +248,8 @@ fi
 mkdir -p "$bundle/runtime"
 if "$assembly_compiler" && [[ ! -e "$bundle/runtime/compiler-1.96.0" ]]; then
     mv "$stage/runtime/compiler-1.96.0" "$bundle/runtime/"
+elif "$assembly_python" && [[ ! -e "$bundle/runtime/compiler-1.96.0/compiler/python" ]]; then
+    mv "$stage/runtime/compiler-1.96.0/compiler/python" "$bundle/runtime/compiler-1.96.0/compiler/"
 fi
 if "$codex_contractor"; then
     mv -f "$stage/runtime/codex-$codex_version" "$bundle/runtime/"

@@ -134,7 +134,7 @@ fn stage_executable(executable: &File, destination: &Path, deadline: Instant) ->
     staged.set_permissions(Permissions::from_mode(0o555))
 }
 
-fn observe(
+pub(super) fn observe(
     mut child: Child,
     stdout_len: usize,
     deadline: Instant,

@@ -47,7 +47,7 @@ The list includes empty Programs and shows existing Assignment placements. A rep
 
 ## Review selected files from a synthetic checkout
 
-Create a private JSON file that names an existing Program and Cell and lists the exact checkout-relative files to stage. Each file has a name and revision for use in the Assignment review. The current limit is four UTF-8 files, 4 KiB each and 8 KiB across the selection.
+Create a private JSON file that names an existing Program and Cell and lists the exact checkout-relative files to stage. Each file has a name and revision for use in the Assignment review. Without explicit limits, intake automatically grows for selected UTF-8 paths, up to 2 MiB staged per revision and 8 MiB across the selection. Explicit limits stay fixed unless the selection specifies matching auto_grow_to ceilings. These are separate from worker and model-recipient limits.
 
 ```json
 {
@@ -69,9 +69,168 @@ area51 source checkout-approve "$state" "$checkout" selection.json checkout.revi
 
 The preview shows the exact contents and digest of every selected revision. Approval rereads the selection and rejects a changed review, changed file or conflicting immutable revision. All files stage together in the named Cell. The Assignment needs a separate review to grant any of those revisions to a worker. The importer never copies the checkout wholesale or runs repository code.
 
+Use the optional `limits` object to adjust intake. For example, `"limits": {"files": 8, "staged_bundle_bytes": 32768}` lets you prepare a larger batch for separate Assignments. For a larger text file, explicitly stage a read-only context excerpt as a new named source with `"range": {"offset": 65536, "length": 2048}` on its selector. Offsets are zero-based UTF-8 byte positions and must not split a character. By default AREA51 can inspect and hash up to 20 MiB per file. Approval binds the limits, whole-file digest, range, and exact excerpt. Only the excerpt is staged. Do not use it as the base of a whole-file replacement. [Limits and hard ceilings](docs/LIMITS.md)
+
+### Inspect a local OCI image layout
+
+For public Docker Hub discovery, use a namespace and a public repository name
+fragment. Search results are not Hub-wide. Do not put private project names
+or task details in registry queries.
+
+```bash
+area51 image search-hub "$state" library debian
+area51 image tags-hub "$state" debian
+area51 image resolve-hub "$state" debian:stable-slim linux/amd64
+area51 image pull-hub "$state" debian:stable-slim linux/amd64 "sha256:$manifest_digest"
+```
+
+The last command requires the exact manifest reported by resolution. A tag
+that moves to another platform manifest is not silently substituted. A
+verified pull goes into a separate public-origin quarantine and grants
+no execution authority. Use `area51 image source-policy "$state" offline-only`
+to disable all four public operations. Local OCI import remains available.
+
+Use the manifest digest and Linux guest platform you intend to review.
+
+```bash
+area51 image inspect-layout /path/to/oci-layout "sha256:$manifest_digest" linux/amd64
+```
+
+Inspection verifies the selected manifest, config and stored layer bytes
+without network access, extraction, or launch. Its JSON reports declared
+uncompressed layer digests without verifying them and does not establish
+publisher provenance. This command does not import or approve the image.
+
+To store verified bytes offline, use an OCI layout directory or a plain TAR
+containing that layout. Obtain the expected manifest digest independently
+from the party supplying the image.
+
+```bash
+area51 image import-layout "$state" /path/to/image.tar "sha256:$manifest_digest" linux/amd64
+```
+
+The command stores just the selected platform graph in the private Director
+state and returns a quarantine receipt. It does not unpack OCI layers, verify
+publisher signatures, approve launch, or make network requests. An identical retry leaves
+the existing import intact. A general Docker save archive or an outer gzip
+archive is not accepted by this path.
+
+On a verified synthetic Linux x86-64 installation, Director chat can prepare
+a local offline OCI layout or plain TAR using the bundled pinned unpacker.
+Name the absolute path and exact `sha256:` manifest in chat, confirm the
+preparation plan, and wait for it to finish. The console uses the same
+import and materialization checks as the CLI. The source policy must already
+be `offline-only`. If an offline digest allowlist is configured, the manifest
+must already be on it. The assistant cannot change either policy.
+
+Next name the Program, Cell, manifest, platform and future Unix expiry.
+Ask for the private catalog preview, then confirm approval of the exact
+preview separately. Preparation and preview do not grant launch authority.
+Use the resulting catalog review digest, not the image manifest digest, in
+the Assignment. On Apple silicon chat can review an already materialized
+ARM64 offline image, but cannot materialize it.
+
+On Linux x86-64 a synthetic qualification can materialize an imported image
+using an operator-pinned `umoci` helper. AREA51 builds the ext4 disk inside
+a bounded, network-disabled helper. The materialization receipt does not
+authorize execution. The qualification currently requires system
+Bubblewrap, gzip, zstd and mke2fs.
+
+```bash
+area51 image materialize "$state" "$manifest" linux/amd64 "$umoci" "$umoci_pin"
+area51 image catalog-preview "$state" "$program" "$cell" "$manifest" linux/amd64 "$expiry" > image.review
+cat image.review
+area51 image catalog-approve "$state" "$program" "$cell" "$manifest" linux/amd64 "$expiry" image.review
+```
+
+The review is specific to the Director, Program, Cell, UTC Unix expiry,
+image manifest, materialization receipt and backing disk. The installed
+synthetic probe runs only the fixed Debian architecture check. Use
+`area51 image catalog-revoke "$state" "$review_sha256"` to revoke an approval
+for future probe launches. Cached bytes cannot restore a revoked approval.
+
+For an explicit Docker Hub pull, use its returned `hub_selector` in place of
+`$manifest` for materialization, preview, and approval. The selector binds the
+manifest to the exact repository, tag and tag-resolution digest recorded at
+intake. A plain manifest selector uses only offline imports. Setting the
+source policy to `offline-only` denies public-origin materialization and
+launch even if an approved disk is already cached. Neither path falls back
+to the other.
+
+The Director console also supports `/images search NAMESPACE NAME`,
+`/images tags REPOSITORY`, `/images resolve REPOSITORY:TAG PLATFORM`, and
+`/images review REPOSITORY:TAG PLATFORM`. Search is confined to the named
+public namespace. A local Director assistant can do the same lookup when
+you name the exact public inputs and ask it to use Docker Hub.
+The acquisition preview selects an exact digest. It does not pull layers
+or grant launch approval.
+
+To enforce an enterprise digest policy, pair `area51 image source-policy
+STATE offline-only` with `area51 image offline-allowlist STATE --set
+sha256:DIGEST ...`. An empty `--set` list denies every offline image.
+The allowlist applies to imports and to previously cached images and
+approved runs. It pins bytes, not publisher signatures. The image still
+needs its separate launch review.
+
+On an installed synthetic Linux x86-64 package with the public Docker Hub
+source policy, use the built-in Debian Stable Slim path.
+
+```bash
+area51 image default-prepare "$state" "$program" "$cell"
+area51 image default-catalog-preview "$state" "$program" "$cell" "$expiry" > default.review
+# Read the exact review before approving it.
+area51 image default-catalog-approve "$state" "$program" "$cell" "$expiry" default.review
+```
+
+Set `expiry` to a Unix timestamp within the next 24 hours. Preparation fetches
+only official Debian Stable Slim if needed, verifies it in a guest, and
+checks the tag again on demand after 24 hours. A cache entry neither grants
+access nor starts an Assignment. After approval, use the displayed review
+SHA-256 as the ordinary Assignment's `oci_catalog_review`. Your approved
+Assignment does not follow changes to the tag. In Director chat, explicitly
+ask to prepare Debian Stable Slim from Docker Hub and name the Program and
+Cell. Ask for the catalog preview and review it privately before approval.
+
+`area51 image default-revoke "$state" sha256:DIGEST` denies subsequent launches
+through the default path for that digest, including previously approved
+Assignments. Offline-only policy blocks the public path even with cached
+bytes. Separately issued catalog approvals still use `image catalog-revoke`.
+The old synthetic `poc oci-default-run` diagnostic is a compatibility alias
+for preparation. Apple silicon still uses a separately approved offline OCI
+image and does not offer automatic public default preparation.
+
+On synthetic Linux, `image package-preview` and `image package-prepare`
+can build on either an approved offline import or the separately reviewed
+checked default. Offline imports still require offline-only policy during
+preparation and use. A checked-default derivative keeps its public origin,
+and both it and its parent become unavailable if offline-only policy is set.
+The package installer guest has no network in either case. Package inputs
+must be exact local archives or come from a separately reviewed, signed
+acquisition receipt. Only the acquisition command contacts Debian. Approve
+the quarantined derivative separately with `image package-catalog-preview`
+and `image package-catalog-approve`. The original OCI catalog approval does
+not authorize the derivative, and revoking the parent or applicable signed
+package policy also blocks the derivative.
+
+### Read historical Research receipts
+
+Dedicated Research provisioning is retired. Use the shared image
+catalog, ordinary Assignments, and guest-only opaque inputs for new
+work. The old approvals cannot create a new shared grant or start a
+Research worker. To regenerate a historical source review without
+changing it, inspect the original receipts, or revoke an old package
+policy, see `area51 --help legacy-research`. Historical receipt bytes
+and their existing restrictions stay intact.
+
+The comparison against the frozen legacy binary is recorded in the
+[Shared Hangar qualification notes](SECURITY_TEST_REPORT.md#shared-hangar-and-dedicated-research-retirement).
+For a new clean-room workflow, use a separate Research and
+Implementation Cell, [the reviewed offline recipient](#use-an-offline-model-for-a-reviewed-native-observation),
+and [independent Assembly](#check-and-assemble-reviewed-repository-outputs).
+
 ## Run a reviewed repository Assignment on Linux
 
-Use a signed synthetic installation for a small, non-sensitive checkout. Stage each input with the previous procedure. Create an Assignment draft with `assignment`, `program`, `cell`, `brief`, `output`, `output_revision`, `inputs`, and an optional Unix `expires_at`. Each input specifies `path`, `name`, and `revision` as in the checkout selection. Include the existing output path in the reviewed inputs so AREA51 can bind its exact base digest. One Assignment can replace one existing UTF-8 file within the 4 KiB artifact limit.
+Use a signed synthetic installation for a small, non-sensitive checkout. Stage each input with the previous procedure. Create an Assignment draft with `assignment`, `program`, `cell`, `brief`, `output`, `output_revision`, `inputs`, and an optional Unix `expires_at`. Each input specifies `path`, `name`, and `revision` as in the checkout selection. Include the existing output path in the reviewed inputs so AREA51 can bind its exact base digest. One Assignment can replace one existing UTF-8 file. New drafts start at 16 KiB and automatically grow up to 48 KiB for the same approved output. Set `output_bytes` to fix the limit or `output_auto_grow_to` alongside it to approve a custom growth ceiling. Older approved capsules retain their prior limits. The guest can receive a larger reviewed base, but full replacements remain bounded at 48 KiB and hosted inference requires a separate exact recipient review.
 
 This example uses the checkout selection above and Assignment ID `701`. Save it as `assignment.json`. Use an unused Assignment ID for each new job.
 
@@ -96,14 +255,254 @@ area51 assign repository-preview "$state" assignment.json > assignment.review
 cat assignment.review
 area51 assign repository-approve "$state" assignment.json assignment.review
 
-area51 auth repository-inference-preview "$state" "$assignment" "$profiles" "$profile" "$model" 2 4096 > recipient.review
+area51 auth repository-inference-preview "$state" "$assignment" "$profiles" "$profile" "$model" 2 8192 > recipient.review
 cat recipient.review
-area51 auth repository-inference-approve "$state" "$assignment" "$profiles" "$profile" "$model" 2 4096 recipient.review
-area51 auth repository-inference-run "$state" "$assignment" "$profiles" "$profile" "$model" 2 4096 --accept-provider-usage-without-hard-cap
+area51 auth repository-inference-approve "$state" "$assignment" "$profiles" "$profile" "$model" 2 8192 recipient.review
+area51 auth repository-inference-run "$state" "$assignment" "$profiles" "$profile" "$model" 2 8192 --accept-provider-usage-without-hard-cap
 area51 source checkout-patch "$state" "$checkout" "$execution" > replacement.review
 ```
 
-Use the exact account, model and destination allowed for those inputs. The recipient review includes the first outbound request and the local usage limits. The provider can exceed the confirmed-token threshold in one response. Use the execution ID printed after a verified replacement is published. The patch review includes exact old and new contents and their digests. Review and apply the change with your normal source-control workflow. [Three Locks pilot and limits](SECURITY_TEST_REPORT.md#three-locks-linux-live-pilot-pass)
+Use the exact account, model and destination allowed for those inputs. The recipient review includes the first outbound request and the local usage limits. Live inference starts at no less than 8,192 confirmed tokens. If a previous approval specified less, preview and approve again rather than reusing it. The provider can exceed the confirmed-token threshold in one response. Use the execution ID printed after a verified replacement is published. The patch review includes exact old and new contents and their digests. Review and apply the change with your normal source-control workflow. [Three Locks pilot and limits](SECURITY_TEST_REPORT.md#three-locks-linux-live-pilot-pass)
+
+For the Linux x86-64 synthetic Native path, you can opt in to an
+approved read-only OCI backing disk. Add the optional
+`oci_catalog_review` field to the Assignment draft. Its value is the
+64-character lowercase review SHA-256 printed by `area51 image
+catalog-approve` for the same Program and Cell. It is not the image
+manifest digest. The Assignment preview must show the exact catalog
+review you selected. If that review expires, is revoked, or is no longer
+allowed by source policy, AREA51 denies the launch without falling back
+to its built-in environment. Omitting the field preserves the existing
+non-OCI path.
+
+This attaches and verifies an immutable backing disk before staging
+inputs. To offer the initial bundled-tool adapter, also set
+`"oci_preapproved_tool": "checksum.sha256"` in the Assignment draft.
+Both the Assignment and the inference recipient previews must reflect the
+opt-in. The worker can request this tool with a reason, then use it on
+an exact staged input revision in the same Hangar. AREA51 returns the
+verified digest only. OCI selection without the tool opt-in does not add
+any model tools.
+
+For a separately reviewed synthetic C compiler bundle, first import one
+static Linux x86-64 executable against its expected SHA-256:
+
+```bash
+area51 image tool-import "$state" "$compiler_bundle" "$bundle_sha256"
+```
+
+Use `"oci_preapproved_tool": "build.c-object"` and
+`oci_tool_bundle_sha256` in the Assignment draft. The compiler adapter
+accepts one reviewed C revision on stdin and returns a bounded
+relocatable ELF object. Its executable mount is read-only and its
+per-invocation writable scratch does not contain the task workspace.
+Only the digest and length go to the model.
+
+Neither adapter changes the workspace root, runs an installer, replaces
+the base, or enables OCI for Contractors.
+
+### Use an offline model for a reviewed Native observation
+
+On synthetic Linux x86-64, approve an ordinary repository Assignment
+with a guest-only opaque input, a reviewed OCI backing, and exactly
+one supported static observation or byte-window tool. The local
+recipient does not invoke the input. Prepare a private JSON file with
+`model_store` (absolute Ollama store path), `model` (installed tag),
+`model_manifest_sha256`, `turn_seconds`, and an epoch `expires_at`
+within the Assignment and OCI authorization window.
+
+```bash
+area51 assign repository-local-preview "$state" "$assignment" recipient.json > recipient.review
+cat recipient.review
+area51 assign repository-local-run "$state" "$assignment" recipient.json recipient.review
+```
+
+In local Director chat, name the Assignment ID and absolute path to
+the recipient draft. Use the shared Hangar catalog's
+`repository-local-preview`. When it succeeds, ask in chat,
+“Show me the exact review for `repository-local-preview`.” For this
+request the assistant's operator tool uses `review_steps` with
+`id: "repository-local-preview"`. AREA51 shows the preview privately
+and doesn't launch anything until you separately confirm. On launch,
+the model requests the reviewed tool, then a
+fresh offline model process receives only the bounded observation
+and the approved brief. The text result stays in its Cell until a
+separate Clearance. Do not substitute a hosted account or use this
+route for dynamic execution or protected work.
+
+The same local recipient commands can consume an exact implementation
+spec release. First complete guest-only Clearance to a separate
+recipient and approve `clearance implementation-preview` with
+`clearance implementation-approve` for the actual build Assignment.
+Preview the offline recipient for that Assignment and choose an
+expiry within the Clearance window. The implementation model sees
+only its approved brief and released spec. Verify the sealed result
+with a separate Assembly review. The model does not get the oracle.
+
+For behavior that depends on exact process output, have Research label
+the exit status, stdout, and stderr in the spec. If reusing a spec with
+positional fields, explain those fields in the Implementation brief
+without including their values. A completed worker run only proves it
+produced an artifact. If Assembly rejects it, keep the verdict and use
+a fresh Assignment and exact release for a corrected attempt.
+
+To synthesize multiple same-Cell observations, use an ordinary
+repository Assignment with no opaque input or Implementation release.
+In the offline recipient draft, add `evidence`. Each entry names one
+completed execution. A `text_artifact` entry sends its bounded text.
+An `invocation` entry sends the exit status or rejection. Specify
+`include_stdout` and `include_stderr` explicitly to select streams.
+The exact preview includes the actual prompt and receipt digests.
+Submit only the reviewed projections. No binary, invocation arguments
+or stdin are sent automatically, and the synthesized result remains
+private to its Cell until a separate Clearance.
+
+### Queue reviewed repository inference
+
+Use the recipient approval ID printed by `repository-inference-approve` to
+queue a manual run with `/queue add APPROVAL`. To opt into a detached run, use
+`/queue start APPROVAL --accept-provider-usage-without-hard-cap` or pass that
+flag to `area51 auth repository-queue-enqueue STATE APPROVAL`. This starts
+only that exact reviewed recipient. It does not use the Director chat login.
+
+The local Director assistant can also take these instructions in chat. For
+example, say “Queue reviewed repository approvals 101, 102, and 103” to
+enqueue without dispatch. Say “Dispatch reviewed repository approval 101.
+I accept provider usage without a hard cap” to enqueue it for background
+dispatch. Use the approval ID before dispatch and the queue job ID when
+cancelling. You can say “Show the repository inference queue,” “Cancel
+repository queue job 2,” or “Resume the repository inference queue.”
+
+Reopen the same state and use `/queue` to list records or `/queue cancel JOB`
+to cancel a pending job. Use `/queue resume` to restart dispatch after the
+background process is lost. Resume doesn't retry a job that was claimed, even
+if the provider's usage was never confirmed. An earlier manual job on the same
+account still goes first. Rerun recipient approval with the exact preview on
+the current installation if an older review lacks a saved launch descriptor.
+
+### Let a Native Operative suggest a missing tool
+
+For a reviewed synthetic OCI Assignment on Linux x86-64, include
+`--catalog-needs` in the repository inference preview, approval and
+run. It adds one typed suggestion operation to the exact reviewed
+recipient. Read suggestions with `area51 image tool-needs "$state"`
+or privately in the console with `/tool-needs`. Add an execution ID
+to narrow the list. The Operative gets a recorded or denied receipt,
+not installation permission. If you choose to add a tool, prepare
+and approve the catalog change independently. Do not reuse the
+suggestion itself as launch authority.
+
+### Review what tool output can reach a Native model
+
+An Assignment that allows a tool to run does not by itself approve
+disclosure to a hosted model. For a reviewed synthetic Native OpenAI
+run, use `--tool-result-policy FILE` on repository inference preview,
+approve and run. For example, the following policy allows one ordinary
+checksum. Replace the example expiry with a Unix timestamp that is still
+current and within the reviewed OCI and Assignment lifetimes.
+
+```json
+{"tool":"checksum.sha256","projection":"verified_sha256_v1","max_bytes":64,"max_results":1,"expires_at":1924992000}
+```
+
+For a supported Linux x86-64 static ELF query, use its exact tool key
+and `bounded_utf8_text_v1` with the smallest useful text ceiling. No
+raw or hexadecimal window of the reference is sent on this hosted
+route. Review the selected account, model and endpoint before launch.
+
+For an ordinary checksum, you can omit `oci_preapproved_tool` from
+the Assignment and retain the separate checksum result policy. When
+the worker requests the tool, the run prints an execution and request ID.
+Use a second shell to review the request and approve the exact bytes.
+
+```bash
+area51 image tool-grant-preview "$state" "$execution" "$request" > tool.review
+area51 image tool-grant-approve "$state" "$execution" "$request" tool.review
+```
+
+The existing guest waits at most 60 seconds and does not request more
+inference before approval. The approval does not change the inference
+recipient or what output may cross. This path does not fetch a package,
+enable another tool or change the guest image.
+
+Revoke a worker's exact tool grant with `area51 image tool-grant-revoke
+STATE EXECUTION REQUEST`. To stop future requests under a selected
+inference approval without touching the tool grant, use `area51 auth
+repository-inference-revoke STATE APPROVAL`. Revocation preserves the
+audit record and does not retract data already sent to the provider.
+
+Once the behavior-only artifact has passed the guest-only Clearance
+check, use `clearance implementation-hosted-preview` and
+`clearance implementation-hosted-approve` for a distinct fresh
+Implementation Assignment. Pass `--implementation-spec RELEASE-SHA256`
+on that Assignment's separate recipient preview, approve and run. The
+hosted model sees the new brief, exact spec and write-only output
+metadata. It cannot read staged source or the reference. Verify the
+new artifact against an independent Assembly oracle.
+
+### Let a repository Operative request more tokens
+
+The token threshold is fixed unless the Director opts in for an individual Assignment. Create a policy file, then pass `--budget-policy policy.json` just after the initial token threshold in all three commands above. Keep it before `recipient.review` on approve and before the usage acknowledgment on run. Preview and approve again if you change the policy. Choose the provider request count separately and leave enough turns for the model to request more tokens and continue.
+
+```json
+{"mode":"auto-double","max_total_tokens":24576,"max_requests":2}
+```
+
+The Operative asks for a new **total**, not an increment, and supplies a short, nonblank justification. With an initial threshold of 8,192, `auto-double` lets the first request raise it to at most 16,384, and the next can go no higher than 24,576. `auto-range` lets either request ask for any total above the current threshold up to 24,576. Both modes apply deterministic rules and record the reason in the Director's state. Neither mode tries to judge whether the reason is persuasive. `max_requests` limits recorded increase requests, including recorded denials. The installation allows up to eight such requests and an absolute ceiling of one million confirmed tokens.
+
+Use `"mode":"manual"` to pause for the Director instead. In a second shell, run `area51 auth repository-budget-list "$state"` to see the request ID, proposed amount, and reason. Run `area51 auth repository-budget-approve "$state" REQUEST TOTAL` to grant no more than requested, or `area51 auth repository-budget-deny "$state" REQUEST` to decline. The same guest waits for up to 30 seconds without another inference request. A timeout ends the run. This path does not checkpoint and resume a stopped run.
+
+An increase changes only this execution's local confirmed-token threshold. It does not add provider calls, change Program-level token or cost limits, change model or account, or widen file access. It cannot retroactively rescue an over-budget response. No mode makes the local threshold a provider billing cap. This option is currently for the Linux Native repository inference path, not for Contractors or Director chat.
+
+### Set repository inference timeouts
+
+New Linux Native repository recipient reviews default to 55 seconds per provider request and 210 seconds for the worker. To change them, pass `--timing-policy timing.json` on recipient preview, approve, and run, before the review path or provider usage acknowledgment. Changing a setting requires a new exact review.
+
+```json
+{"request_seconds":55,"worker_seconds":210,"after_token_extension_seconds":85}
+```
+
+The optional third value applies to a **future** request after a justified token extension is approved. It requires a token extension policy. Neither auto-approval nor manual approval extends an in-flight connection, retries a billed request, or extends the worker deadline. Requests are bounded at 120 seconds and the worker at 600 seconds. An earlier Assignment expiry still applies.
+
+### Delegate actions to the local Director assistant
+
+For ordinary work, **just ask in chat**. On a compatible local route, try “Create a Program named Weather Lab and a Cell named Charts in Weather Lab,” or “Show the status of execution 42.” The assistant can list Programs, create Programs and Cells, inspect Program resources and a named execution’s status or log, commission a named reviewed Assignment, and stop a named execution. It binds names and IDs to your current request and reports what the command actually did. No operator plan is needed. Use `/ai operator off` for advice-only mode and `/ai operator on` to restore direct actions.
+
+Use a reviewed plan when you want the assistant to handle exact files, provider approval steps, releases, or a workflow that can continue beyond the current chat instruction. Direct actions don’t expose a shell or configure provider accounts, and they don’t bypass existing Assignment approvals.
+
+Choose an explicit loopback route with `/ai local MODEL`. You can stay in chat throughout.
+
+- Already reviewed the file? Say **“Run the reviewed plan at `/absolute/path/to/plan.json`.”**
+- Want to review a file first? Say **“Review the plan at `/absolute/path/to/plan.json`,”** then **“Yes, run it.”** AREA51 binds the displayed plan, even if its file changes afterward.
+- Don’t have a plan file? Describe the outcome and ask the assistant to propose a plan. AREA51 displays the proposed actions. Say **“Yes, run it”** when you’re satisfied. For actions with external file inputs, give their absolute paths so AREA51 can pin the exact bytes.
+
+The slash commands still work as shortcuts. The same local route can reattach for two hours without reapproval. Another route doesn’t inherit the grant or its alerts. Use `/ai operator off` to remove future authority. Already launched work can finish. Evidence is written to the private directory shown when authorizing.
+
+```json
+{
+  "title": "Inspect Programs and add one synthetic Cell",
+  "actions": [
+    {"id":"inspect","command":"program-list","reveal":true},
+    {"id":"add","command":"cell-create","args":["Synthetic Program","Charts"],"after":["inspect"]}
+  ]
+}
+```
+
+The active state directory is implicit. Actions run at most once and can use the exact private output of a successful predecessor by putting `@ACTION_ID` in a file argument and listing that ID in `after`. Pin external input files in a top-level `files` object whose keys are absolute paths and whose values are SHA-256 digests. Repository run actions may bind `manual_budget_max` for a pending, justified request from that exact live execution. An omitted cap does not delegate approval. The assistant can discover the action catalog, including Program limits, repository intake, Assignment and recipient review, Commissions, Clearances, Archive proposals, execution inspection, and Assembly. This is not a host shell, account administration, blanket Vault access, or a grant to hosted Director routes.
+
+The catalog also describes workflow limits. A local Director model is not
+a Native worker inference route, and reviewed Native repository input is
+UTF-8 source, not arbitrary binary input. The console's **AREA51 verified
+activity** line is generated from the operator tool, not by the model.
+Read-only calls don't start work, and a registered plan is only a preview.
+The assistant can check a file format when the Director names its exact
+absolute path in the current message. This bounded check does not run,
+stage, or disclose file bytes to the model. If only part of a workflow
+can run, the assistant can register a preview for those steps and report
+the unsupported work separately. The typed Program and Cell setup preview
+cannot stage files, launch workers, or authorize itself.
+
+The console wakes the authorized assistant when a watched job finishes, fails, or has a pending or expiring manual budget request. Worker and integration launches are watched by default. Add `"notify": true` to another action when its completion should wake the assistant. A wake carries the action ID and verified status, not private output. Job receipts and unhandled alerts remain on disk if the console closes. Reopen on the same route before the grant expires and the assistant can pick up without another prompt. Independent approved actions no longer need a status check before starting. Existing dependencies, resource limits, and release checks still apply.
 
 ### Check and assemble reviewed repository outputs
 
@@ -628,7 +1027,7 @@ area51 assign preview "$state" "$draft" > "$assignment_review"
 area51 assign approve "$state" "$draft" "$assignment_review"
 ```
 
-After operator-approved enrollment of a test account, run `area51 auth models "$profiles" qualification` to inspect model choices for that profile. Choose a slug from the first column and review the exact managed destination before using it. Retain a completed turn as evidence for the selected model and review. The example allows three requests with a local confirmed-usage threshold of 4096 tokens. [Managed workspace qualification evidence](AUTHENTICATION.md#managed-workspace-qualification-evidence)
+After operator-approved enrollment of a test account, run `area51 auth models "$profiles" qualification` to inspect model choices for that profile. Choose a slug from the first column and review the exact managed destination before using it. Retain a completed turn as evidence for the selected model and review. The example allows three requests with a local confirmed-usage threshold of 8192 tokens. [Managed workspace qualification evidence](AUTHENTICATION.md#managed-workspace-qualification-evidence)
 
 The Responses runtime rebuilds each turn from the approved initial context and the last verified tool exchange. It does not carry a full chat history. Do not rely on a fact mentioned several turns ago to remain in the next request. Keep durable authorized progress in reviewed outputs and checkpoint what a replacement worker actually needs. An older tool result disappearing from the next request is not retroactive deletion from a provider or a reduction in AREA51 disclosure restrictions. Checkpoints and subsequent reviews still require their own authority. [Context and restrictions](ARCHITECTURE.md#product-architecture)
 
@@ -641,9 +1040,9 @@ area51 auth registration "$profiles" qualification
 Match that fingerprint to the `Account` field in both the Native and Contractor previews before approval. The profile name is a local label. If the selected registration changes, prepare and review both previews again. Keep the registration fingerprint, the approved package digest and the two Execution IDs together in the qualification record.
 
 ```bash
-area51 auth managed-inference-preview "$state" "$profiles" qualification "$model" 3 4096 > "$review"
-area51 auth managed-inference-approve "$state" "$profiles" qualification "$model" 3 4096 "$review"
-area51 auth managed-inference-run "$state" "$profiles" qualification "$model" 3 4096 --accept-provider-usage-without-hard-cap
+area51 auth managed-inference-preview "$state" "$profiles" qualification "$model" 3 8192 > "$review"
+area51 auth managed-inference-approve "$state" "$profiles" qualification "$model" 3 8192 "$review"
+area51 auth managed-inference-run "$state" "$profiles" qualification "$model" 3 8192 --accept-provider-usage-without-hard-cap
 area51 auth managed-inference-usage "$state"
 ```
 
@@ -666,28 +1065,28 @@ Use a separate private Director state, and create the Program `Synthetic live-co
 Use the selected profile's available model and review the exact one-request destination and body.
 
 ```bash
-area51 contractor live-preview "$state" 107 "$profiles" qualification "$model" 4096 > "$review"
-area51 contractor live-approve "$state" 107 "$profiles" qualification "$model" 4096 "$review"
-area51 contractor live-run "$state" 107 "$profiles" qualification "$model" 4096 --accept-provider-usage-without-hard-cap
+area51 contractor live-preview "$state" 107 "$profiles" qualification "$model" 8192 > "$review"
+area51 contractor live-approve "$state" 107 "$profiles" qualification "$model" 8192 "$review"
+area51 contractor live-run "$state" 107 "$profiles" qualification "$model" 8192 --accept-provider-usage-without-hard-cap
 area51 auth managed-inference-usage "$state"
 ```
 
 Use these commands for an explicitly approved qualification account. Credential loading and the Responses request occur in the Director's host process. The isolated app-server receives the validated structured artifact over its broker channel. The local threshold can be exceeded within the single request. The Director ledger records actual usage when a valid completion arrives, and the broker withholds the artifact when the threshold is exceeded.
 
-Run `bash ops/smoke-inference.sh` first to verify the dispatch gate with no real account. For live qualification, use an authorized ChatGPT test account and the local desktop on the Director host. Use private, owner-only paths outside the checkout for `ledger`, `profiles` and `review`, set `bundle` to the built bundle, and choose a `model` allowed for the test account. The example uses three requests and a 4096-token local threshold. The provider can consume more than the threshold in one response.
+Run `bash ops/smoke-inference.sh` first to verify the dispatch gate with no real account. For live qualification, use an authorized ChatGPT test account and the local desktop on the Director host. Use private, owner-only paths outside the checkout for `ledger`, `profiles` and `review`, set `bundle` to the built bundle, and choose a `model` allowed for the test account. The example uses three requests and an 8192-token local threshold. The provider can consume more than the threshold in one response.
 
 ```bash
 area51 auth enroll "$profiles" qualification
 area51 poc live-subscription-init "$ledger"
-area51 auth inference-preview "$ledger" "$profiles" qualification 106 "$model" 3 4096 > "$review"
+area51 auth inference-preview "$ledger" "$profiles" qualification 106 "$model" 3 8192 > "$review"
 ```
 
 Review the synthetic source, recipient and limits in the preview before saving the exact approval. This run uses the selected provider account and sends the synthetic prompt to OpenAI.
 
 ```bash
-area51 auth inference-approve "$ledger" "$profiles" qualification 106 "$model" 3 4096 "$review"
+area51 auth inference-approve "$ledger" "$profiles" qualification 106 "$model" 3 8192 "$review"
 area51 poc live-subscription "$bundle/runtime" "$bundle/area51-worker" \
-    "$ledger" "$profiles" qualification "$model" 3 4096 \
+    "$ledger" "$profiles" qualification "$model" 3 8192 \
     --accept-provider-usage-without-hard-cap
 area51 poc inference-usage "$ledger"
 area51 poc artifacts "$ledger"

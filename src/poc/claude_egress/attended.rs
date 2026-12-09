@@ -1,6 +1,6 @@
 //! Attended login and reviewed retained-profile execution. TLS terminates in the vendor CLI.
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     fs::{File, OpenOptions},
     io::{self, Read, Write},
     mem::MaybeUninit,
@@ -23,6 +23,8 @@ use area51::{
     claude_callback::{self as callback, Redirect},
     claude_live_smoke as coding,
     claude_policy_diagnostic::ManagedSettings,
+    contractor_tool_result::ProbeKind,
+    hangar_environment::{Requester, Scope as ToolScope},
     protocol::{self as p, *},
 };
 use sha2::{Digest, Sha256};
@@ -37,15 +39,22 @@ use crate::{
     conformance::VerifiedNativeInstallation,
     contractor_import::ClaudeSource,
     director::VerifiedStateLease,
-    ledger::{ClaudeRecipientClaim, DirectorExecutionOutcome, Ledger, ReviewedSource, Scope},
+    ledger::{
+        ClaudeRecipientClaim, DirectorExecutionOutcome, Ledger, ReviewedSource, Scope,
+        claude_tool::ClaudeToolReview,
+    },
+    oci_catalog::{self, AuthorizedDisk},
     poc::{
-        ReviewedWorkerLaunch, Runtime, launch_managed, register_managed_execution,
+        ReviewedWorkerLaunch, Runtime, contractor_environment,
+        isolation::OciBacking,
+        launch_managed_with_oci, register_managed_execution,
+        repository_environment::{AppliedTool, ToolActivation},
         with_broker_stop_watch,
     },
     scratch::ScratchRoot,
 };
 
-const ROUTES: [&str; 2] = ["platform.claude.com:443", "api.anthropic.com:443"];
+const ROUTES: [&str; 2] = [CLAUDE_ATTENDED_REFRESH_AUTHORITY, "api.anthropic.com:443"];
 const WINDOW_SECONDS: u64 = CLAUDE_ATTENDED_SECONDS - 8;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -324,6 +333,7 @@ pub(crate) struct ApprovedClaudeLaunch<'a> {
     pub(crate) org: &'a str,
     pub(crate) volume: VolumeLease,
     pub(crate) claim: ClaudeRecipientClaim,
+    pub(crate) checksum: Option<ClaudeToolReview>,
 }
 
 pub(crate) struct ClaudeAssignmentReceipt {
@@ -360,6 +370,7 @@ pub(crate) fn run_approved_assignment(
         org,
         volume,
         claim,
+        checksum,
     } = launch;
     if org == CLAUDE_TERMINAL_ORG
         || assignment.assignment() != capsule.assignment()
@@ -379,9 +390,24 @@ pub(crate) fn run_approved_assignment(
     let (runtime, worker) = Runtime::managed(installation)?;
     let directory = scratch.create_for_program(scope.program, true)?;
     let state_lease = require_launch_director(state, director)?;
+    let reviewed_image = checksum
+        .map(|tool| -> Result<AuthorizedDisk<'_>> {
+            if tool.director != director
+                || tool.assignment != capsule.assignment()
+                || tool.recipient != *review
+                || tool.tool != ProbeKind::from_brief(capsule.brief()).tool()
+            {
+                return Err("Claude tool recipient differs from the retained launch".into());
+            }
+            assignment.retained_checksum_prompt()?;
+            ledger.require_claude_tool_release(tool)?;
+            ledger.require_contractor_oci(capsule.assignment(), review, tool.catalog)?;
+            oci_catalog::authorize(&state_lease, scope, tool.catalog)
+        })
+        .transpose()?;
     let sink = TerminalBridge::start(None)?;
     let (host_callback, guest_callback) = UnixStream::pair()?;
-    let mut guest = launch_managed(
+    let mut guest = launch_managed_with_oci(
         &runtime,
         &worker,
         ManagedPayload::AttendedClaudeLogin(
@@ -397,6 +423,14 @@ pub(crate) fn run_approved_assignment(
             assignment: capsule.assignment(),
             parent: None,
             qualification: None,
+        }),
+        reviewed_image.as_ref().map(|image| OciBacking {
+            disk: &image.backing,
+            pin: image.pin,
+            provisioned: false,
+            package_builder: false,
+            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+            catalog_reviewed: true,
         }),
         || Ok(directory),
     )?;
@@ -425,6 +459,7 @@ pub(crate) fn run_approved_assignment(
                     source: source_grant,
                     state,
                     director,
+                    checksum: checksum.zip(reviewed_image.as_ref()),
                 }),
             }
             .run(broker, ledger, execution, &mut observed)
@@ -651,6 +686,7 @@ struct ApprovedExchange<'a> {
     source: &'a ReviewedSource,
     state: &'a std::path::Path,
     director: [u8; 16],
+    checksum: Option<(ClaudeToolReview, &'a AuthorizedDisk<'a>)>,
 }
 
 struct SessionExchange<'a> {
@@ -696,11 +732,22 @@ impl SessionExchange<'_> {
             Instant::now() + Duration::from_secs(WINDOW_SECONDS),
         );
         let task_deadline = Cell::new(None);
+        let applied: RefCell<Option<AppliedTool<'_>>> = RefCell::new(None);
+        let checksum = approved.as_ref().and_then(|a| a.checksum);
+        let probe = approved.as_ref().map_or(ProbeKind::Checksum, |value| {
+            ProbeKind::from_brief(value.task.brief())
+        });
         let current = || {
             if let Some(approved) = approved {
-                require_launch_director(approved.state, approved.director)?;
+                let authority = require_launch_director(approved.state, approved.director)?;
                 if task_deadline.get().is_some_and(|end| Instant::now() >= end) {
                     return Err("retained Claude task exceeded its reviewed deadline".into());
+                }
+                if let Some((review, _)) = checksum {
+                    ledger.require_claude_tool_release(review)?;
+                    if let Some(tool) = applied.borrow().as_ref() {
+                        tool.require_use(&authority)?;
+                    }
                 }
             }
             if bridge.as_ref().is_some_and(|bridge| !bridge.active())
@@ -746,6 +793,9 @@ impl SessionExchange<'_> {
                 }
             }
             SessionKind::ReuseProfile => 6,
+            SessionKind::ReuseAssignment if checksum.is_some() => {
+                CLAUDE_ATTENDED_RETAINED_CHECKSUM_MODE
+            }
             SessionKind::ReuseAssignment => CLAUDE_ATTENDED_RETAINED_ASSIGNMENT_MODE,
             SessionKind::BrowserProbe | SessionKind::IdleProbe => 2,
             _ => u8::from(browser),
@@ -792,8 +842,19 @@ impl SessionExchange<'_> {
         let mut coding_phase = false;
         let mut assignment_acknowledged = false;
         let mut denied_policy = None;
+        let mut route_denied = false;
+        let mut refresh_used = false;
+        let mut tool_spent = false;
         loop {
             let message = p::read::<1>(&mut link)?[0];
+            if route_denied
+                && !matches!(
+                    message,
+                    CLAUDE_ATTENDED_FAILED | CLAUDE_ATTENDED_PROFILE_CLEANED
+                )
+            {
+                return Err("retained Claude continued after a denied network route".into());
+            }
             if observed.profile_cleaned
                 && !matches!(
                     message,
@@ -816,6 +877,11 @@ impl SessionExchange<'_> {
                         ) =>
                 {
                     current()?;
+                    if let Some((review, _)) = checksum {
+                        // The trusted worker only reaches DONE in this mode
+                        // after mounting both disks and verifying the work org.
+                        ledger.acknowledge_contractor_oci_mount(execution, review.catalog)?;
+                    }
                     drop(_forwarder.take());
                     eprintln!("Claude guest sign-in verified. Checking employer-managed settings.");
                     link.write_all(&[CLAUDE_ATTENDED_DIAGNOSE_POLICY])?;
@@ -858,7 +924,12 @@ impl SessionExchange<'_> {
                         .into());
                     }
                     if let Some(approved) = approved {
-                        task_deadline.set(Some(Instant::now() + Duration::from_secs(40)));
+                        let limit = if checksum.is_some() {
+                            CLAUDE_ATTENDED_CHECKSUM_SECONDS
+                        } else {
+                            40
+                        };
+                        task_deadline.set(Some(Instant::now() + Duration::from_secs(limit)));
                         current()?;
                         ledger.reserve_director_source(execution, approved.source)?;
                         link.write_all(&[CLAUDE_ATTENDED_RUN_ASSIGNMENT])?;
@@ -904,7 +975,22 @@ impl SessionExchange<'_> {
                         .as_ref()
                         .ok_or("unexpected retained Assignment result")?;
                     let bytes = p::read_bounded_bytes(&mut link)?;
-                    observed.artifact = Some(approved.task.decode_result(&bytes)?);
+                    let artifact = approved.task.decode_result(&bytes)?;
+                    if checksum.is_some() {
+                        let source = match probe {
+                            ProbeKind::Checksum => format!(
+                                "pub const REVIEWED_SHA256: &str = \"{}\";",
+                                crate::package_release::digest_hex(&probe.input_sha256())
+                            ),
+                            ProbeKind::ElfHeader => {
+                                area51::contractor_elf_fixture::ARTIFACT.to_owned()
+                            }
+                        };
+                        if applied.borrow().is_none() || artifact != source.as_bytes() {
+                            return Err("retained Claude did not return the independently verified tool artifact".into());
+                        }
+                    }
+                    observed.artifact = Some(artifact);
                     return current();
                 }
                 CLAUDE_ATTENDED_CODING_RESULT
@@ -921,6 +1007,11 @@ impl SessionExchange<'_> {
                 }
                 CLAUDE_ATTENDED_FAILED => {
                     let stage = p::read::<1>(&mut link)?[0];
+                    if route_denied {
+                        return Err(
+                            "retained Claude requested a route outside its approved phase".into(),
+                        );
+                    }
                     if let Some(status) = denied_policy {
                         return Err(format!(
                             "retained Claude task was not launched: {}",
@@ -973,18 +1064,35 @@ impl SessionExchange<'_> {
                     attempt += 1;
                     let connect = p::read_bounded_bytes(&mut link)?;
                     let hello = p::read_bounded_bytes(&mut link)?;
-                    let route = route_for(&connect, &hello)
-                        .ok_or("Claude requested a route outside the attended login review")?;
-                    if (diagnostic
+                    let restricted = diagnostic
                         || coding_phase
                         || matches!(
                             kind,
                             SessionKind::ReuseProfile | SessionKind::ReuseAssignment
-                        ))
-                        && route != "api.anthropic.com:443"
-                    {
+                        );
+                    let pre_task_refresh = checksum.is_some()
+                        && diagnostic
+                        && !coding_phase
+                        && !assignment_acknowledged;
+                    let route = route_for(&connect, &hello).filter(|route| {
+                        phase_route_allowed(route, restricted, pre_task_refresh, refresh_used)
+                    });
+                    let Some(route) = route else {
+                        if approved.is_some() {
+                            // No DNS or socket was opened. Let the trusted worker
+                            // clean and unmount its private profile after denial.
+                            link.write_all(&[CLAUDE_EGRESS_DENIED])?;
+                            route_denied = true;
+                            continue;
+                        }
                         return Err(
-                            "Claude Code requested a route outside its post-login review".into(),
+                            "Claude Code requested a route outside its reviewed phase".into()
+                        );
+                    };
+                    if pre_task_refresh && route == CLAUDE_ATTENDED_REFRESH_AUTHORITY {
+                        refresh_used = true;
+                        eprintln!(
+                            "Admitted one reviewed task-free Claude account refresh before policy admission."
                         );
                     }
                     // The guest cannot provide a peer address or add a
@@ -999,7 +1107,70 @@ impl SessionExchange<'_> {
                     budget.account(hello.len())?;
                     socket.write_all(&hello)?;
                     link.write_all(&[CLAUDE_EGRESS_ACCEPTED])?;
-                    relay::run_attended(&mut link, &socket, &mut budget, &current)?;
+                    if let (Some(approved), Some((review, image)), true) =
+                        (approved, checksum, coding_phase && assignment_acknowledged)
+                    {
+                        relay::run_attended_with_tool(
+                            &mut link,
+                            &socket,
+                            &mut budget,
+                            &current,
+                            &mut tool_spent,
+                            &mut |link| {
+                                let request =
+                                    contractor_environment::read_request_body_for(link, probe)?;
+                                let authority =
+                                    require_launch_director(approved.state, approved.director)?;
+                                ledger.require_claude_tool_release(review)?;
+                                ledger.require_contractor_oci_mount(execution, review.catalog)?;
+                                let deadline = task_deadline
+                                    .get()
+                                    .ok_or("retained Claude tool has no deadline")?;
+                                let binding = ToolActivation {
+                                    scope: ToolScope {
+                                        assignment: review.assignment,
+                                        director: review.director,
+                                        execution: execution.try_into()?,
+                                        requester: Requester::Worker,
+                                    },
+                                    policy: review.recipient,
+                                    expires_at: Some(review.expires_at),
+                                };
+                                let tool = match probe {
+                                    ProbeKind::Checksum => {
+                                        let held =
+                                            contractor_environment::activate_with_director_on(
+                                                link, authority, image, binding, &request, deadline,
+                                            )?;
+                                        let authority = require_launch_director(
+                                            approved.state,
+                                            approved.director,
+                                        )?;
+                                        held.release_to_claude(
+                                            &authority, ledger, review, execution, link,
+                                        )?
+                                    }
+                                    ProbeKind::ElfHeader => {
+                                        let held =
+                                            contractor_environment::activate_elf_with_director(
+                                                link, authority, image, binding, &request, deadline,
+                                            )?;
+                                        let authority = require_launch_director(
+                                            approved.state,
+                                            approved.director,
+                                        )?;
+                                        held.release_to_claude(
+                                            &authority, ledger, review, execution, link,
+                                        )?
+                                    }
+                                };
+                                applied.replace(Some(tool));
+                                Ok(())
+                            },
+                        )?;
+                    } else {
+                        relay::run_attended(&mut link, &socket, &mut budget, &current)?;
+                    }
                 }
                 CLAUDE_ATTENDED_CONNECT => {
                     return Err("attended Claude connection allowance exhausted".into());
@@ -1334,6 +1505,19 @@ fn route_for(connect: &[u8], hello: &[u8]) -> Option<&'static str> {
     })
 }
 
+fn phase_route_allowed(
+    route: &str,
+    restricted: bool,
+    task_free_refresh: bool,
+    refresh_spent: bool,
+) -> bool {
+    match route {
+        "api.anthropic.com:443" => true,
+        CLAUDE_ATTENDED_REFRESH_AUTHORITY => !restricted || (task_free_refresh && !refresh_spent),
+        _ => false,
+    }
+}
+
 fn resolve(route: &str) -> Result<SocketAddr> {
     let mut peers = route.to_socket_addrs()?;
     let first = peers
@@ -1526,6 +1710,7 @@ mod tests {
                         source: &source,
                         state: &state.path,
                         director: state.identity,
+                        checksum: None,
                     }),
                 }
                 .run(&mut broker, &ledger, execution, &mut observed);
@@ -1610,6 +1795,27 @@ mod tests {
         assert_eq!(body["synthetic_coding"]["max_turns"], 1);
         assert_eq!(body["synthetic_coding"]["tools"], serde_json::json!([]));
         assert_eq!(body["retains_guest_account"], false);
+    }
+
+    #[test]
+    fn retained_refresh_is_single_and_never_allowed_in_coding() {
+        let refresh = CLAUDE_ATTENDED_REFRESH_AUTHORITY;
+        assert!(phase_route_allowed(refresh, true, true, false));
+        assert!(!phase_route_allowed(refresh, true, true, true));
+        assert!(!phase_route_allowed(refresh, true, false, false));
+        assert!(phase_route_allowed(
+            "api.anthropic.com:443",
+            true,
+            false,
+            true
+        ));
+        for other in [
+            "claude.ai:443",
+            "platform.claude.com:444",
+            "mcp-proxy.anthropic.com:443",
+        ] {
+            assert!(!phase_route_allowed(other, true, true, false));
+        }
     }
 
     #[test]

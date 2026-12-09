@@ -106,10 +106,7 @@ pub(crate) fn protected_recipient(mode: &OsStr, args: &[OsString]) -> Result<()>
     };
     let assignment = assignment_id(assignment)?;
     let requests: u32 = requests.to_str().ok_or("invalid request limit")?.parse()?;
-    let tokens: u64 = tokens
-        .to_str()
-        .ok_or("invalid confirmed token threshold")?
-        .parse()?;
+    let tokens: u64 = crate::budget_policy::parse_live_tokens(tokens)?;
     let profile = profile.to_str().ok_or("invalid profile name")?;
     let model = model.to_str().ok_or("invalid model")?;
     let installation = conformance::installed_protected_native(
@@ -197,10 +194,7 @@ pub(crate) fn protected_run(args: &[OsString]) -> Result<()> {
         .ok_or("invalid authority descriptor")?
         .parse()?;
     let requests: u32 = requests.to_str().ok_or("invalid request limit")?.parse()?;
-    let tokens: u64 = tokens
-        .to_str()
-        .ok_or("invalid confirmed token threshold")?
-        .parse()?;
+    let tokens: u64 = crate::budget_policy::parse_live_tokens(tokens)?;
     let profile = profile.to_str().ok_or("invalid profile name")?;
     let model = model.to_str().ok_or("invalid model")?;
     let state = Path::new(state);
@@ -291,10 +285,7 @@ pub(crate) fn live(mode: &OsStr, args: &[OsString]) -> Result<()> {
                 .into(),
         );
     }
-    let tokens = tokens
-        .to_str()
-        .ok_or("invalid confirmed token threshold")?
-        .parse()?;
+    let tokens = crate::budget_policy::parse_live_tokens(tokens)?;
     let model = model.to_str().ok_or("invalid model")?;
     let state = Path::new(state);
     let installation = conformance::installed_native()?;

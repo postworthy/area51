@@ -34,7 +34,7 @@ Try asking: **“Turn this brief into independent Assignments. Show me where the
 
 Use `/status` to inspect the current route, `/new` and `/resume` to manage chats, and `/ai off` to disconnect the assistant. The HUD streams replies where supported, and its welcome artwork is clickable. Go ahead. Click the alien.
 
-**The boundary.** Private slash commands and their results stay out of model chat. The assistant can draft and consult public help, but it cannot inspect private Director state, run commands, or approve Assignments. Text you submit in chat goes to the route you selected. The Director's chat login does **not** configure or authorize isolated workers.
+**Put the Director assistant to work.** On a compatible local route, just ask it to act. Try “Create a Program named Weather Lab and a Cell named Charts in Weather Lab.” It can create Programs and Cells, inspect AREA51 state, and start or stop an explicitly named execution or reviewed Assignment. Job alerts wake it when work needs attention. For work that needs exact permissions, ask it to propose a plan and confirm the preview in chat, or tell it to run a file you already reviewed. Workers stay compartmented and use separately approved inference routes. [Director operator setup](OPERATOR_RUNBOOK.md#delegate-actions-to-the-local-director-assistant)
 
 ## Beyond the blast door
 

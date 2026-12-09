@@ -9,6 +9,7 @@ use std::{
 
 use area51::{
     capsule::{SourceFile, SourceRevision, TaskCapsule},
+    contractor_tool_result::ProbeKind,
     protocol,
 };
 use sha2::{Digest, Sha256};
@@ -35,6 +36,8 @@ const FIXED_ID: u32 = 107;
 const PROGRAM: &str = "Synthetic live-contractor qualification";
 const CELL: &str = "Clamp";
 const MODEL: &str = "area51-synthetic-contractor";
+const TOOL_ID: u32 = 108;
+const ELF_TOOL_ID: u32 = 109;
 
 fn fixed_capsule() -> Result<TaskCapsule> {
     Ok(TaskCapsule::new(
@@ -60,6 +63,42 @@ pub(crate) fn draft() -> Result<()> {
         })
     );
     Ok(())
+}
+
+#[cfg(any(
+    all(target_os = "linux", target_arch = "x86_64"),
+    all(target_os = "macos", target_arch = "aarch64")
+))]
+pub(crate) fn tool_draft(probe: ProbeKind) -> Result<()> {
+    let capsule = tool_capsule(probe)?;
+    println!(
+        "{}",
+        serde_json::json!({"assignment": capsule.assignment(), "program": PROGRAM, "cell": CELL,
+        "file":capsule.grant().file.filename(), "revision":capsule.grant().revision, "brief":capsule.brief()})
+    );
+    Ok(())
+}
+
+#[cfg(any(
+    all(target_os = "linux", target_arch = "x86_64"),
+    all(target_os = "macos", target_arch = "aarch64")
+))]
+fn tool_capsule(probe: ProbeKind) -> Result<TaskCapsule> {
+    let (id, brief) = match probe {
+        ProbeKind::Checksum => (
+            TOOL_ID,
+            "Use the reviewed Hangar checksum tool. After the confirmed result, return a structured Rust artifact that defines pub const REVIEWED_SHA256: &str with exactly the reported lowercase digest. Preserve the final newline.",
+        ),
+        ProbeKind::ElfHeader => (ELF_TOOL_ID, area51::contractor_elf_fixture::BRIEF),
+    };
+    Ok(TaskCapsule::new(
+        id,
+        SourceRevision {
+            file: SourceFile::Clamp,
+            revision: 4,
+        },
+        brief,
+    )?)
 }
 
 struct Recipient {
@@ -96,6 +135,72 @@ impl Recipient {
         })
     }
 
+    #[cfg(any(
+        all(target_os = "linux", target_arch = "x86_64"),
+        all(target_os = "macos", target_arch = "aarch64")
+    ))]
+    fn tool_assignment_review(
+        state: &Path,
+        assignment: u32,
+        catalog: [u8; 32],
+        authority: &crate::director::VerifiedStateLease,
+    ) -> Result<(Self, String, i64)> {
+        use std::fmt::Write as _;
+        let installation = conformance::installed_native()?;
+        let (codex, payload) = conformance::installed_contractor(&installation)?;
+        let director = authority.identity;
+        let ledger = Ledger::open_director_read_only(&authority.path)?;
+        let (assignment, mut exact) =
+            checked_review(&ledger, assignment, director, &installation, payload)?;
+        let probe = ProbeKind::from_brief(assignment.capsule.brief());
+        if assignment.capsule != tool_capsule(probe)?
+            || assignment.scope.program != PROGRAM
+            || assignment.scope.cell != CELL
+        {
+            return Err("expected the exact synthetic Contractor tool Assignment".into());
+        }
+        let backing = crate::oci_catalog::authorize(
+            authority,
+            Scope {
+                program: PROGRAM,
+                cell: CELL,
+            },
+            catalog,
+        )?;
+        exact.truncate(
+            exact
+                .find("Fixed host loopback fixture")
+                .ok_or("missing Contractor review header")?,
+        );
+        writeln!(
+            exact,
+            "Managed Codex synthetic tool qualification v1\nExact OCI catalog review SHA-256 {}\nBacking SHA-256 {}\n{} input revision 1 SHA-256 {}\nExpiry {}\nThis review allows the worker to request the tool. The Director must approve activation and result disclosure separately.",
+            crate::package_release::digest_hex(&catalog),
+            crate::package_release::digest_hex(&backing.pin.sha256),
+            if probe == ProbeKind::Checksum {
+                "Checksum"
+            } else {
+                "Static ELF"
+            },
+            crate::package_release::digest_hex(&probe.input_sha256()),
+            backing.gate.expires_at
+        )?;
+        let review = Sha256::digest(exact.as_bytes()).into();
+        Ok((
+            Self {
+                state: state.to_owned(),
+                installation,
+                codex,
+                payload,
+                director,
+                assignment,
+                review,
+            },
+            exact,
+            backing.gate.expires_at,
+        ))
+    }
+
     fn approval(
         &self,
         route: &SubscriptionRoute,
@@ -104,21 +209,38 @@ impl Recipient {
         tokens: u64,
     ) -> Result<SubscriptionApproval> {
         let capsule = &self.assignment.capsule;
-        Ok(
-            SubscriptionApproval::new(capsule, account, model, route.endpoint(), 1, tokens)?
-                .with_managed_review(ManagedInferenceReview {
-                    director: self.director,
-                    assignment_review: self.assignment.review_digest,
-                    package_manifest: self.installation.manifest_digest,
-                    policy: conformance::POLICY,
-                    replace_output: false,
-                    component_check: None,
-                    archive: None,
-                    named_sources: Vec::new(),
-                    search_named_source: false,
-                })
-                .with_contractor(self.review, self.payload, capsule)?,
-        )
+        Ok(self
+            .base_approval(route, account, model, 1, tokens)?
+            .with_contractor(self.review, self.payload, capsule)?)
+    }
+
+    fn base_approval(
+        &self,
+        route: &SubscriptionRoute,
+        account: &str,
+        model: &str,
+        requests: u32,
+        tokens: u64,
+    ) -> Result<SubscriptionApproval> {
+        Ok(SubscriptionApproval::new(
+            &self.assignment.capsule,
+            account,
+            model,
+            route.endpoint(),
+            requests,
+            tokens,
+        )?
+        .with_managed_review(ManagedInferenceReview {
+            director: self.director,
+            assignment_review: self.assignment.review_digest,
+            package_manifest: self.installation.manifest_digest,
+            policy: conformance::POLICY,
+            replace_output: false,
+            component_check: None,
+            archive: None,
+            named_sources: Vec::new(),
+            search_named_source: false,
+        }))
     }
 
     fn approve(&self, approval: &SubscriptionApproval, exact: &[u8]) -> Result<i64> {
@@ -192,6 +314,10 @@ impl Recipient {
             },
             codex: &self.codex,
             review: &self.review,
+            oci_review: delivery
+                .approval
+                .contractor_checksum()
+                .map(|policy| policy.catalog_review),
         }
         .run(
             ledger,
@@ -202,6 +328,129 @@ impl Recipient {
             },
         )
     }
+}
+
+#[cfg(any(
+    all(target_os = "linux", target_arch = "x86_64"),
+    all(target_os = "macos", target_arch = "aarch64")
+))]
+pub(crate) fn tool_assignment(
+    state: &Path,
+    assignment: &OsStr,
+    catalog: &OsStr,
+    exact: Option<&Path>,
+) -> Result<()> {
+    let assignment = assignment_id(assignment)?;
+    let catalog =
+        crate::oci_catalog::hash_arg(catalog.to_str().ok_or("invalid OCI review digest")?)?;
+    let authority = crate::director::VerifiedStateLease::acquire(state, exact.is_some())?;
+    let (recipient, preview, _) =
+        Recipient::tool_assignment_review(&authority.path, assignment, catalog, &authority)?;
+    if let Some(exact) = exact {
+        if read_file(exact, MAX_INPUT_BYTES)? != preview.as_bytes() {
+            return Err("Contractor tool Assignment differs from the exact reviewed bytes".into());
+        }
+        Ledger::open_for_launch(&authority.path)?.approve_contractor_oci(
+            assignment,
+            &recipient.review,
+            catalog,
+            recipient.director,
+        )?;
+        println!("Approved synthetic Codex tool eligibility for Assignment {assignment}.");
+    } else {
+        io::stdout().lock().write_all(preview.as_bytes())?;
+    }
+    Ok(())
+}
+
+#[cfg(any(
+    all(target_os = "linux", target_arch = "x86_64"),
+    all(target_os = "macos", target_arch = "aarch64")
+))]
+pub(crate) fn tool_recipient(mode: &OsStr, args: &[OsString]) -> Result<()> {
+    use crate::responses::contractor_tool::ContractorChecksumReview;
+    let [
+        state,
+        assignment,
+        profiles,
+        profile,
+        model,
+        tokens,
+        policy,
+        tail @ ..,
+    ] = args
+    else {
+        return Err("tool recipient preview requires state, Assignment, profiles, profile, model, token threshold and result policy".into());
+    };
+    let (dispatch, reviewed_file) = match (mode.to_str(), tail) {
+        (Some("contractor-tool-preview"), []) => (false, None),
+        (Some("contractor-tool-approve"), [file]) => (false, Some(Path::new(file))),
+        (Some("contractor-tool-run"), [consent]) if consent == "--accept-provider-usage-without-hard-cap" => (true, None),
+        _ => return Err("synthetic Contractor tool launch requires exact approval and explicit provider usage consent".into()),
+    };
+    let checksum: ContractorChecksumReview =
+        serde_json::from_slice(&read_file(Path::new(policy), MAX_INPUT_BYTES)?)?;
+    if checksum.input_sha256 != checksum.probe.input_sha256() || checksum.input_revision != 1 {
+        return Err(
+            "tool recipient preview requires the exact synthetic checksum Assignment and input"
+                .into(),
+        );
+    }
+    let authority = crate::director::VerifiedStateLease::acquire(Path::new(state), false)?;
+    let (recipient, _, oci_expiry) = Recipient::tool_assignment_review(
+        &authority.path,
+        assignment_id(assignment)?,
+        checksum.catalog_review,
+        &authority,
+    )?;
+    if ProbeKind::from_brief(recipient.assignment.capsule.brief()) != checksum.probe {
+        return Err("tool result case differs from the reviewed Contractor Assignment".into());
+    }
+    Ledger::open_director_read_only(&authority.path)?.require_contractor_oci(
+        recipient.assignment.capsule.assignment(),
+        &recipient.review,
+        checksum.catalog_review,
+    )?;
+    if checksum.expires_at <= i64::try_from(jsonwebtoken::get_current_timestamp())?
+        || checksum.expires_at > oci_expiry
+    {
+        return Err("tool result approval expiry is outside the reviewed OCI lifetime".into());
+    }
+    drop(authority);
+    let tokens = crate::budget_policy::parse_live_tokens(tokens)?;
+    signin::with_inference_recipient(
+        Path::new(profiles),
+        profile.to_str().ok_or("invalid profile name")?,
+        dispatch,
+        |account, load| {
+            let route = signin::host_inference_route(None);
+            let approval = recipient
+                .base_approval(
+                    &route,
+                    account,
+                    model.to_str().ok_or("invalid model")?,
+                    2,
+                    tokens,
+                )?
+                .with_contractor_checksum(
+                    recipient.review,
+                    recipient.payload,
+                    &recipient.assignment.capsule,
+                    checksum,
+                )?;
+            if let Some(load) = load {
+                recipient.launch(route, approval, load)?;
+            } else if let Some(file) = reviewed_file {
+                let id = recipient.approve(&approval, &read_file(file, MAX_INPUT_BYTES)?)?;
+                println!("Approved exact standalone Contractor tool result recipient {id}.");
+            } else {
+                io::stdout()
+                    .lock()
+                    .write_all(approval.review()?.as_bytes())?;
+            }
+            Ok(())
+        },
+    )
 }
 
 fn reserve_responses(
@@ -365,7 +614,7 @@ pub(crate) fn live(mode: &OsStr, args: &[OsString]) -> Result<()> {
         return Err("live Contractor inference requires the exact built-in synthetic qualification Assignment".into());
     }
     let model = model.to_str().ok_or("invalid model")?;
-    let tokens = tokens.to_str().ok_or("invalid token threshold")?.parse()?;
+    let tokens = crate::budget_policy::parse_live_tokens(tokens)?;
     signin::with_inference_recipient(
         Path::new(profiles),
         profile.to_str().ok_or("invalid profile name")?,

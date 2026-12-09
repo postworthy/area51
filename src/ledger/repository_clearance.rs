@@ -91,6 +91,27 @@ pub(crate) struct RepositoryClearanceDraft {
     pub(crate) expires_at: i64,
 }
 
+impl RepositoryClearanceDraft {
+    pub(crate) fn validate_selector(&self, now: i64) -> Result<()> {
+        if self.source_execution <= 0 || self.recipient_assignment == 0 {
+            return Err("repository Clearance requires an exact source and recipient".into());
+        }
+        if self.expires_at <= now || self.expires_at > now + i64::from(RELEASE_TTL_SECONDS) {
+            return Err(format!(
+                "repository Clearance expiry must be in the next {RELEASE_TTL_SECONDS} seconds"
+            )
+            .into());
+        }
+        if self.purpose.trim().is_empty()
+            || self.purpose.len() > MAX_PURPOSE_BYTES
+            || self.purpose.chars().any(char::is_control)
+        {
+            return Err("invalid repository Clearance purpose".into());
+        }
+        validate_line_range(self.first_line, self.line_count)
+    }
+}
+
 pub(crate) struct RepositoryClearanceAttempt {
     approval: i64,
     recipient_execution: i64,
@@ -352,16 +373,9 @@ fn prepare(
     recipient_execution: Option<i64>,
 ) -> Result<Prepared> {
     let now: i64 = connection.query_row("SELECT unixepoch()", [], |row| row.get(0))?;
-    if draft.expires_at <= now || draft.expires_at > now + i64::from(RELEASE_TTL_SECONDS) {
-        return Err("repository Clearance expiry must be in the next 600 seconds".into());
-    }
-    if draft.purpose.trim().is_empty()
-        || draft.purpose.len() > MAX_PURPOSE_BYTES
-        || draft.purpose.chars().any(char::is_control)
-    {
-        return Err("invalid repository Clearance purpose".into());
-    }
+    draft.validate_selector(now)?;
     let recipient = load_approved(connection, director, draft.recipient_assignment)?;
+    recipient.capsule.require_single_output()?;
     let prior: bool = connection.query_row(
         "SELECT EXISTS(SELECT 1 FROM executions WHERE assignment = ?1 AND id IS NOT ?2)
             OR EXISTS(SELECT 1 FROM commission_grants WHERE child_assignment = ?1)
@@ -447,10 +461,15 @@ fn prepare(
     })
 }
 
-fn select_lines(bytes: &[u8], first: u32, count: u32) -> Result<&str> {
+fn validate_line_range(first: u32, count: u32) -> Result<()> {
     if first == 0 || !(1..=MAX_LINES).contains(&count) {
         return Err("invalid repository Clearance line projection".into());
     }
+    Ok(())
+}
+
+fn select_lines(bytes: &[u8], first: u32, count: u32) -> Result<&str> {
+    validate_line_range(first, count)?;
     let contents = std::str::from_utf8(bytes)?;
     let mut offset = 0;
     let mut lines = contents.split_inclusive('\n');
@@ -512,6 +531,34 @@ fn verify_prepared(
         return Err("repository Clearance scope differs from the saved exact approval".into());
     }
     Ok(prepared)
+}
+
+/// The guest-only delivery does not itself authorize a provider. This
+/// reopens its exact acknowledged projection for a separate Director review.
+pub(super) fn completed_projection(
+    connection: &Connection,
+    director: [u8; 16],
+    approval: i64,
+) -> Result<(i64, u32, i64, Vec<u8>)> {
+    let stored = load_review(connection, director, approval)?;
+    let (execution, digest): (i64, [u8; 32]) = connection.query_row(
+        "SELECT attempt.recipient_execution,attempt.payload_digest FROM repository_clearance_attempts attempt
+         JOIN director_execution_runs run ON run.execution=attempt.recipient_execution
+         WHERE attempt.approval=?1 AND attempt.acknowledged_at IS NOT NULL AND run.outcome='completed'
+           AND NOT EXISTS(SELECT 1 FROM execution_revocations v WHERE v.execution=run.execution)",
+        [approval],
+        |row| Ok((row.get(0)?,row.get(1)?)),
+    ).optional()?.ok_or("implementation review requires a completed spec-only Clearance delivery")?;
+    let projection = verify_prepared(connection, director, &stored, Some(execution))?;
+    if <[u8; 32]>::from(Sha256::digest(&projection.payload)) != digest {
+        return Err("completed Clearance receipt differs from its exact projection".into());
+    }
+    Ok((
+        stored.draft.source_execution,
+        stored.draft.recipient_assignment,
+        stored.draft.expires_at,
+        projection.payload,
+    ))
 }
 
 fn prepare_reviewed(
@@ -604,6 +651,321 @@ mod tests {
     const PROGRAM: &str = "Clearance review";
     const INSTALLATION_MANIFEST: [u8; 32] = [0x51; 32];
     const BASE: &str = "fn main() {}\n";
+
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    #[test]
+    fn offline_evidence_is_exact_same_cell_and_sealed_before_publication() -> Result<()> {
+        use super::super::repository_evidence::{LocalEvidence, Selector};
+        let mut f = Fixture::new()?;
+        let source = f.complete_source()?;
+        let selectors = [Selector::TextArtifact { execution: source }];
+        let scope = Scope {
+            program: PROGRAM,
+            cell: "Rules",
+        };
+        let recipient = f.approve(9, scope)?;
+        let approved = f.ledger.approved_repository_assignment(f.director, 9)?;
+        let result =
+            f.ledger
+                .project_repository_evidence(f.director, &approved.scope, &selectors)?;
+        assert_eq!(result.evidence[0]["text"], std::str::from_utf8(SOURCE)?);
+        assert!(
+            f.ledger
+                .project_repository_evidence(
+                    f.director,
+                    &Scope {
+                        program: PROGRAM.into(),
+                        cell: "Puzzles".into()
+                    },
+                    &selectors
+                )
+                .is_err()
+        );
+        assert!(
+            f.ledger
+                .project_repository_evidence(
+                    f.director,
+                    &approved.scope,
+                    &[selectors[0].clone(), selectors[0].clone()]
+                )
+                .is_err()
+        );
+        let expires_at = crate::research_reference::current_seconds()? + 300;
+        let director = f.director;
+        let local = || LocalEvidence {
+            director,
+            selectors: &selectors,
+            projection: result.digest,
+            expires_at,
+        };
+        let execution = f.start(9, false)?;
+        f.ledger
+            .acknowledge_repository_staging(f.director, execution, &approved)?;
+        let reviewer = [6; 32];
+        f.ledger
+            .reserve_local_evidence(&approved, execution, &reviewer, &[9; 32], local())?;
+        assert!(
+            f.ledger
+                .preflight_local_repository_review(&reviewer)
+                .is_err()
+        );
+        assert!(
+            f.ledger
+                .seal_local_evidence(
+                    &approved,
+                    execution,
+                    &reviewer,
+                    local(),
+                    &Sha256::digest(CLUE).into()
+                )
+                .is_err()
+        );
+        f.ledger
+            .confirm_local_repository_disclosure(execution, &reviewer, 1, 50, 30)?;
+        f.ledger.seal_local_evidence(
+            &approved,
+            execution,
+            &reviewer,
+            local(),
+            &Sha256::digest(CLUE).into(),
+        )?;
+        assert_eq!(
+            f.ledger
+                .settle_repository_execution(execution, &recipient, Some(CLUE), || true)?
+                .name(),
+            Outcome::Completed.name()
+        );
+        let replay = f.start(9, false)?;
+        f.ledger
+            .acknowledge_repository_staging(f.director, replay, &approved)?;
+        assert!(
+            f.ledger
+                .reserve_local_evidence(&approved, replay, &reviewer, &[9; 32], local())
+                .is_err()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn implementation_release_is_separate_from_guest_clearance_and_one_shot() -> Result<()> {
+        implementation_release_fixture(false, false)
+    }
+
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    #[test]
+    fn local_implementation_is_one_shot_and_publishes_only_its_sealed_result() -> Result<()> {
+        implementation_release_fixture(true, false)
+    }
+
+    #[test]
+    fn hosted_implementation_release_cannot_reuse_a_loopback_review() -> Result<()> {
+        implementation_release_fixture(false, true)
+    }
+
+    fn implementation_release_fixture(local: bool, hosted: bool) -> Result<()> {
+        let mut fixture = Fixture::new()?;
+        let source = fixture.complete_source()?;
+        let scope = Scope {
+            program: PROGRAM,
+            cell: "Puzzles",
+        };
+        fixture.approve(2, scope)?;
+        let implementation = fixture.approve(3, scope)?;
+        let draft = fixture.draft(source, 2)?;
+        let review = fixture
+            .ledger
+            .preview_repository_clearance(fixture.director, &draft)?;
+        let clearance = fixture.ledger.approve_repository_clearance(
+            fixture.director,
+            &draft,
+            review.as_bytes(),
+        )?;
+        assert!(
+            fixture
+                .ledger
+                .review_implementation_spec(fixture.director, clearance, 3, None)
+                .is_err()
+        );
+        let delivery = fixture.start(2, true)?;
+        let attempt =
+            fixture
+                .ledger
+                .reserve_repository_clearance(fixture.director, clearance, delivery)?;
+        fixture
+            .ledger
+            .acknowledge_repository_clearance(fixture.director, &attempt, CLUE)?;
+        assert!(
+            fixture
+                .ledger
+                .review_implementation_spec(fixture.director, clearance, 3, None)
+                .is_err()
+        );
+        let recipient = fixture
+            .ledger
+            .approved_repository_assignment(fixture.director, 2)?;
+        assert_eq!(
+            fixture
+                .ledger
+                .settle_repository_clearance_check(
+                    fixture.director,
+                    clearance,
+                    delivery,
+                    &recipient,
+                    true
+                )?
+                .name(),
+            Outcome::Completed.name()
+        );
+        assert!(
+            fixture
+                .ledger
+                .review_implementation_spec(fixture.director, clearance, 2, None)
+                .is_err()
+        );
+        let release = fixture.ledger.review_implementation_spec_for_recipient(
+            fixture.director,
+            clearance,
+            3,
+            hosted,
+            None,
+        )?;
+        assert!(
+            fixture
+                .ledger
+                .review_implementation_spec_for_recipient(
+                    fixture.director,
+                    clearance,
+                    3,
+                    !hosted,
+                    Some(release.as_bytes()),
+                )
+                .is_err()
+        );
+        assert!(
+            fixture
+                .ledger
+                .review_implementation_spec(fixture.director, clearance, 3, Some(review.as_bytes()))
+                .is_err()
+        );
+        fixture.ledger.review_implementation_spec_for_recipient(
+            fixture.director,
+            clearance,
+            3,
+            hosted,
+            Some(release.as_bytes()),
+        )?;
+        assert!(fixture.start(3, false).is_err());
+        let recipient = fixture
+            .ledger
+            .approved_repository_assignment(fixture.director, 3)?;
+        let spec = fixture
+            .ledger
+            .implementation_spec(fixture.director, &recipient)?
+            .unwrap();
+        assert_eq!(spec.text.as_bytes(), CLUE);
+        assert_eq!(spec.hosted, hosted);
+        let directory = ScratchRoot::open(&fixture.state)?.create_for_program(PROGRAM, false)?;
+        let execution = fixture.ledger.begin_repository_implementation(
+            fixture.director,
+            &recipient,
+            124,
+            &directory,
+            &spec,
+        )?;
+        fixture
+            .ledger
+            .acknowledge_repository_staging(fixture.director, execution, &recipient)?;
+        assert!(
+            fixture
+                .ledger
+                .begin_repository_implementation(
+                    fixture.director,
+                    &recipient,
+                    124,
+                    &directory,
+                    &spec
+                )
+                .is_err()
+        );
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        if local {
+            use super::super::{
+                repository_implementation::publication_allowed,
+                repository_local::LocalImplementation,
+            };
+            let director = fixture.director;
+            let binding = || LocalImplementation {
+                director,
+                spec: &spec,
+                expires_at: spec.expires_at,
+            };
+            let review = [9u8; 32];
+            let prompt = [8u8; 32];
+            let result = Sha256::digest(CLUE).into();
+            assert!(!publication_allowed(&fixture.ledger.0, 3, execution, CLUE)?);
+            assert!(
+                fixture
+                    .ledger
+                    .reserve_local_implementation(&recipient, delivery, &review, &prompt, binding())
+                    .is_err()
+            );
+            fixture.ledger.reserve_local_implementation(
+                &recipient,
+                execution,
+                &review,
+                &prompt,
+                binding(),
+            )?;
+            assert!(
+                fixture
+                    .ledger
+                    .seal_local_implementation(&recipient, execution, &review, binding(), &result)
+                    .is_err()
+            );
+            fixture
+                .ledger
+                .confirm_local_repository_disclosure(execution, &review, 1, 21, 9)?;
+            assert!(!publication_allowed(&fixture.ledger.0, 3, execution, CLUE)?);
+            fixture.ledger.seal_local_implementation(
+                &recipient,
+                execution,
+                &review,
+                binding(),
+                &result,
+            )?;
+            assert!(
+                fixture
+                    .ledger
+                    .seal_local_implementation(&recipient, execution, &review, binding(), &[7; 32])
+                    .is_err()
+            );
+            assert!(!publication_allowed(
+                &fixture.ledger.0,
+                3,
+                execution,
+                SOURCE
+            )?);
+            assert!(publication_allowed(&fixture.ledger.0, 3, execution, CLUE)?);
+            assert_eq!(
+                fixture
+                    .ledger
+                    .settle_repository_execution(execution, &implementation, Some(CLUE), || true)?
+                    .name(),
+                Outcome::Completed.name()
+            );
+            return Ok(());
+        }
+        let _ = local;
+        assert_eq!(
+            fixture
+                .ledger
+                .settle_repository_execution(execution, &implementation, Some(SOURCE), || true)?
+                .name(),
+            Outcome::Failed.name()
+        );
+        assert!(fixture.ledger.repository_artifact(execution).is_err());
+        Ok(())
+    }
     const SOURCE: &[u8] = b"// Private foreword\nconst CLUE: u32 = 51;\n// Private afterword\n";
     const CLUE: &[u8] = b"const CLUE: u32 = 51;\n";
 
@@ -899,8 +1261,9 @@ mod tests {
                 "synthetic-model",
                 &route,
                 2,
-                100,
+                crate::budget_policy::MIN_MODEL_TOKEN_ALLOWANCE,
                 RepositoryInferenceReview {
+                    oci_tool: None,
                     director: f.director,
                     assignment_review: approved.review_digest,
                     package_manifest: installation.manifest_digest,

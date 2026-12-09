@@ -202,11 +202,7 @@ pub(super) struct Exposure {
 }
 
 /// Called inside the same IMMEDIATE writer transaction as the delivery reservation.
-pub(super) fn projected(
-    tx: &Transaction<'_>,
-    execution: i64,
-    incoming: Incoming,
-) -> Result<Exposure> {
+pub(super) fn projected(tx: &Connection, execution: i64, incoming: Incoming) -> Result<Exposure> {
     let (artifact, assembly) = match incoming {
         Incoming::Artifact(source) => (Some(source), None),
         Incoming::Assembly(run) => (None, Some(run)),

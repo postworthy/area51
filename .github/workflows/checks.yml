@@ -27,6 +27,7 @@ jobs:
           /bin/bash ops/smoke-package.sh --source-check-only "$source_digest"
       - run: rustup toolchain install 1.96.0 --profile minimal --component rustfmt --component clippy
       - run: cargo +1.96.0 fmt --all --check
+      - run: python3 -I ops/inventory-limits.py --check
       - run: cargo +1.96.0 clippy --locked --all-targets -- -D warnings
       - run: cargo +1.96.0 test --locked --all-targets
       - run: cargo +1.96.0 build --locked --bin area51

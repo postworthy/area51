@@ -38,7 +38,10 @@ use super::{
 };
 use crate::Result;
 
-const BUFFER_BYTES: usize = 128 * 1024;
+const COMMAND_BUFFER_BYTES: usize = 128 * 1024;
+const CHAT_SCROLLBACK_BYTES: usize = 8 * 1024 * 1024;
+const MAX_VISIBLE_ENTRIES: usize = 256;
+const MAX_LOGICAL_LINE_BYTES: usize = 16 * 1024;
 const BG: Color = Color::Rgb(7, 14, 20);
 const MINT: Color = Color::Rgb(132, 249, 169);
 const CYAN: Color = Color::Rgb(116, 220, 242);
@@ -217,6 +220,7 @@ fn teleport_image(idle_width: u16, index: usize) -> TerminalArt {
 
 enum Signal {
     Ready(Option<String>),
+    Alert(String),
     Output(Vec<u8>),
     Thinking(String),
     Answering,
@@ -227,18 +231,39 @@ enum Signal {
 struct Bridge {
     incoming: Receiver<Submission>,
     outgoing: SyncSender<Signal>,
+    announced_ready: bool,
 }
 
 impl Frontend for Bridge {
-    fn next(&mut self, route: Option<&str>) -> Result<Option<Submission>> {
-        if self
-            .outgoing
-            .send(Signal::Ready(route.map(str::to_owned)))
-            .is_err()
-        {
-            return Ok(None);
+    fn next(&mut self, route: Option<&str>, watching: bool) -> Result<Option<Submission>> {
+        if !self.announced_ready {
+            if self
+                .outgoing
+                .send(Signal::Ready(route.map(str::to_owned)))
+                .is_err()
+            {
+                return Ok(None);
+            }
+            self.announced_ready = true;
         }
-        Ok(self.incoming.recv().ok())
+        let result = if watching {
+            match self.incoming.recv_timeout(Duration::from_millis(250)) {
+                Ok(submission) => Some(submission),
+                Err(mpsc::RecvTimeoutError::Timeout) => return Ok(Some(Submission::Idle)),
+                Err(mpsc::RecvTimeoutError::Disconnected) => None,
+            }
+        } else {
+            self.incoming.recv().ok()
+        };
+        self.announced_ready = false;
+        Ok(result)
+    }
+
+    fn alert(&mut self, label: String) -> Result<()> {
+        self.announced_ready = false;
+        self.outgoing
+            .send(Signal::Alert(label))
+            .map_err(|_| "The Director HUD closed.".into())
     }
 
     fn output(&mut self) -> impl ChatOutput {
@@ -263,7 +288,7 @@ struct Transmission<'a> {
 impl Write for Transmission<'_> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         self.bytes.extend_from_slice(bytes);
-        if self.bytes.len() >= BUFFER_BYTES {
+        if self.bytes.len() >= COMMAND_BUFFER_BYTES {
             self.flush()?;
         }
         Ok(bytes.len())
@@ -646,30 +671,41 @@ impl Hud {
     }
 
     fn bound(&mut self) {
-        while self.entries.len() > 60
-            || (self.entries.len() > 1
-                && self.entries.iter().map(|e| e.text.len()).sum::<usize>() > BUFFER_BYTES)
-        {
-            self.entries.pop_front();
-        }
-        if let Some(entry) = self.entries.back_mut()
-            && entry.text.len() > BUFFER_BYTES
-        {
-            let mut start = entry.text.len() - BUFFER_BYTES;
-            while !entry.text.is_char_boundary(start) {
-                start += 1;
+        if let Some(entry) = self.entries.back_mut() {
+            let limit = if entry.role.is_chat() {
+                CHAT_SCROLLBACK_BYTES
+            } else {
+                COMMAND_BUFFER_BYTES
+            };
+            if entry.text.len() > limit {
+                const CLIPPED: &str = "[Earlier output clipped]\n";
+                let mut start = entry.text.len() - limit + CLIPPED.len();
+                while !entry.text.is_char_boundary(start) {
+                    start += 1;
+                }
+                entry.text.replace_range(..start, CLIPPED);
+                if self.busy == Some(Role::Private) {
+                    self.review_clipped = true;
+                }
             }
-            entry
-                .text
-                .replace_range(..start, "[Earlier output clipped]\n");
-            if self.busy == Some(Role::Private) {
-                self.review_clipped = true;
+        }
+        let mut bytes: usize = self.entries.iter().map(|e| e.text.len()).sum();
+        while self.entries.len() > MAX_VISIBLE_ENTRIES || bytes > CHAT_SCROLLBACK_BYTES {
+            if let Some(entry) = self.entries.pop_front() {
+                bytes -= entry.text.len();
             }
         }
     }
 
     fn update(&mut self, signal: Signal) -> Result<bool> {
         match signal {
+            Signal::Alert(label) => {
+                self.welcome = false;
+                self.push(Role::Status, inert(&label));
+                self.busy = Some(Role::Assistant);
+                self.phase = Phase::Waiting;
+                self.receiving = false;
+            }
             Signal::Ready(route) => {
                 if self.exit_after_operation {
                     return Ok(false);
@@ -1278,7 +1314,47 @@ fn markdown_lines(hud: &Hud, text: &str) -> Vec<Line<'static>> {
     while lines.last().is_some_and(|line| line.spans.is_empty()) {
         lines.pop();
     }
-    lines
+    let mut bounded = Vec::with_capacity(lines.len());
+    for line in lines {
+        append_bounded_line(&mut bounded, line);
+    }
+    bounded
+}
+
+fn append_bounded_line(lines: &mut Vec<Line<'static>>, line: Line<'static>) {
+    if line
+        .spans
+        .iter()
+        .map(|span| span.content.len())
+        .sum::<usize>()
+        <= MAX_LOGICAL_LINE_BYTES
+    {
+        lines.push(line);
+        return;
+    }
+    // Very long unbroken Markdown lines must not overflow Paragraph's u16 scroll offset.
+    lines.push(Line::default());
+    let mut used = 0;
+    for span in line.spans {
+        let mut text = span.content.as_ref();
+        while !text.is_empty() {
+            let mut len = text.len().min(MAX_LOGICAL_LINE_BYTES - used);
+            while !text.is_char_boundary(len) {
+                len -= 1;
+            }
+            if len == 0 {
+                lines.push(Line::default());
+                used = 0;
+                continue;
+            }
+            lines
+                .last_mut()
+                .unwrap()
+                .push_span(Span::styled(text[..len].to_owned(), span.style));
+            used += len;
+            text = &text[len..];
+        }
+    }
 }
 
 fn draw_art(frame: &mut Frame<'_>, art: &TerminalArt, area: Rect, mono_threshold: Option<u8>) {
@@ -1538,7 +1614,7 @@ fn render_transcript(frame: &mut Frame<'_>, hud: &mut Hud, area: Rect) {
         }
         row += height;
     }
-    let max_top = row.saturating_sub(visible).min(u16::MAX as usize);
+    let max_top = row.saturating_sub(visible);
     let anchored = hud.scroll_anchor.map(|(sequence, offset)| {
         rows.iter()
             .find(|(id, _, _)| *id >= sequence)
@@ -1583,12 +1659,33 @@ fn render_transcript(frame: &mut Frame<'_>, hud: &mut Hud, area: Rect) {
             ));
         }
     }
+    // Use usize positions for the transcript. Pick a logical line near the
+    // viewport so the final Ratatui primitive only scrolls within a u16 window.
+    let entry = rows
+        .partition_point(|&(_, row, _)| row <= start)
+        .saturating_sub(1);
+    let first = entry_starts.get(entry).copied().unwrap_or(0);
+    let intra = start.saturating_sub(rows.get(entry).map_or(0, |&(_, row, _)| row));
+    let (skip, offset) = transcript_window(&body[first..], intra, padded.width);
     frame.render_widget(
-        Paragraph::new(body)
+        Paragraph::new(body.into_iter().skip(first + skip).collect::<Vec<_>>())
             .wrap(Wrap { trim: false })
-            .scroll((start as u16, 0)),
+            .scroll((offset, 0)),
         padded,
     );
+}
+
+fn transcript_window(lines: &[Line<'_>], mut offset: usize, width: u16) -> (usize, u16) {
+    let mut skip = 0;
+    while offset > u16::MAX as usize {
+        let Some(line) = lines.get(skip) else { break };
+        let rows = Paragraph::new(line.clone())
+            .wrap(Wrap { trim: false })
+            .line_count(width);
+        offset = offset.saturating_sub(rows);
+        skip += 1;
+    }
+    (skip, offset.min(u16::MAX as usize) as u16)
 }
 
 pub(super) fn run(state: PathBuf, identity: [u8; 16]) -> Result<()> {
@@ -1597,7 +1694,11 @@ pub(super) fn run(state: PathBuf, identity: [u8; 16]) -> Result<()> {
     let (submit, incoming) = mpsc::channel();
     let (outgoing, updates) = mpsc::sync_channel(32);
     thread::spawn(move || {
-        let mut bridge = Bridge { incoming, outgoing };
+        let mut bridge = Bridge {
+            incoming,
+            outgoing,
+            announced_ready: false,
+        };
         let result =
             console::run_console(state, identity, &mut bridge).map_err(|err| err.to_string());
         let _ = bridge.outgoing.send(Signal::Closed(result));
@@ -1894,6 +1995,52 @@ mod tests {
         assert!(sections.next().unwrap().expanded);
         assert!(receive.try_recv().is_err());
         Ok(())
+    }
+
+    #[test]
+    fn director_hud_keeps_large_replies_without_widening_command_reviews() {
+        let mut hud = Hud::new();
+        let body = "é".repeat(384 * 1024);
+        hud.push(Role::You, "Previous prompt".into());
+        hud.stream(Role::Assistant, body.clone());
+        assert_eq!(hud.entries.len(), 2);
+        assert_eq!(hud.entries.back().unwrap().text, body);
+
+        hud.busy = Some(Role::Private);
+        hud.push(Role::Private, "x".repeat(COMMAND_BUFFER_BYTES + 1));
+        assert_eq!(hud.entries.back().unwrap().text.len(), COMMAND_BUFFER_BYTES);
+        assert!(hud.review_clipped);
+    }
+
+    #[test]
+    fn director_transcript_scroll_reaches_beyond_a_u16_offset() {
+        let mut lines = vec![Line::raw("Earlier"); 70_000];
+        lines.push(Line::raw("Final row"));
+        let (skip, offset) = transcript_window(&lines, 70_000, 30);
+        assert!(skip > 0);
+        assert_eq!(
+            lines[skip + usize::from(offset)].spans[0].content,
+            "Final row"
+        );
+
+        let mut bounded = Vec::new();
+        let text = "🚀".repeat(MAX_LOGICAL_LINE_BYTES);
+        append_bounded_line(
+            &mut bounded,
+            Line::styled(text.clone(), Style::default().add_modifier(Modifier::BOLD)),
+        );
+        assert!(
+            bounded
+                .iter()
+                .all(|line| line.spans[0].content.len() <= MAX_LOGICAL_LINE_BYTES)
+        );
+        assert_eq!(
+            bounded
+                .into_iter()
+                .map(|line| line.spans[0].content.to_string())
+                .collect::<String>(),
+            text
+        );
     }
 
     #[test]

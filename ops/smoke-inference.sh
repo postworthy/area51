@@ -17,7 +17,7 @@ grep -Fx 'Inference request 4 | execution 2 | approval 2 | unconfirmed' "$scratc
 mkdir "$scratch/profiles"
 printf '%s\n' '{"issuer":"https://auth.openai.com","subject":"synthetic-subject","client":"oaiapp_area51_synthetic"}' \
     > "$scratch/profiles/profile-fixture.json"
-arguments=("$scratch/ledger" "$scratch/profiles" fixture 101 synthetic-model 3 42)
+arguments=("$scratch/ledger" "$scratch/profiles" fixture 101 synthetic-model 3 8192)
 "$area51" auth inference-preview "${arguments[@]}" > "$scratch/review"
 grep -Fx 'Destination "https://api.openai.com/v1/responses"' "$scratch/review"
 printf '%s\n' '{"issuer":"https://auth.openai.com","subject":"synthetic-subject","client":"oaiapp_area51_alternate"}' \

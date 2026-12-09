@@ -513,13 +513,13 @@ for runtime in native contractor; do
         review_program='Synthetic live-account qualification'
         family=(auth managed-inference)
         review_subject=("$review_state" "$registration_profiles")
-        review_limits=(synthetic-model 3 4096)
+        review_limits=(synthetic-model 3 8192)
         "$prefix/area51" auth managed-inference-draft > "$workspace/registration-draft"
     else
         review_program='Synthetic live-contractor qualification'
         family=(contractor live)
         review_subject=("$review_state" 107 "$registration_profiles")
-        review_limits=(synthetic-model 4096)
+        review_limits=(synthetic-model 8192)
         "$prefix/area51" contractor live-draft > "$workspace/registration-draft"
     fi
     "$prefix/area51" program create "$review_state" "$review_program"

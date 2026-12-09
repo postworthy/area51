@@ -126,17 +126,124 @@ pub(crate) fn run(arguments: &[OsString]) -> Result<()> {
                 Path::new(state),
                 assignment,
                 org,
+                None,
                 &mut std::io::stdout().lock(),
             )
         }
         (ApproveClaudeAssignment, [state, assignment, org, file]) => {
             let org = org.to_str().ok_or("organization UUID must be UTF-8")?;
-            claude::approve(Path::new(state), assignment, org, Path::new(file))
+            claude::approve(Path::new(state), assignment, org, None, Path::new(file))
         }
         (RunClaudeAssignment, [state, assignment, org, digest]) => {
             let org = org.to_str().ok_or("organization UUID must be UTF-8")?;
             let digest = digest.to_str().ok_or("review SHA-256 must be UTF-8")?;
-            claude::run(Path::new(state), assignment, org, digest)
+            claude::run(Path::new(state), assignment, org, None, digest)
+        }
+        (PreviewClaudeTool, [state, assignment, org, catalog]) => {
+            let (org, catalog) = claude_tool_recipient(org, catalog)?;
+            claude::preview(
+                Path::new(state),
+                assignment,
+                org,
+                Some(catalog),
+                &mut std::io::stdout().lock(),
+            )
+        }
+        (ApproveClaudeTool, [state, assignment, org, catalog, file]) => {
+            let (org, catalog) = claude_tool_recipient(org, catalog)?;
+            claude::approve(
+                Path::new(state),
+                assignment,
+                org,
+                Some(catalog),
+                Path::new(file),
+            )
+        }
+        (RunClaudeTool, [state, assignment, org, catalog, digest]) => {
+            let (org, catalog) = claude_tool_recipient(org, catalog)?;
+            let digest = digest.to_str().ok_or("review SHA-256 must be UTF-8")?;
+            claude::run(Path::new(state), assignment, org, Some(catalog), digest)
+        }
+        (RevokeClaudeTool, [state, assignment]) => {
+            claude::revoke_tool_result(Path::new(state), assignment)
+        }
+        #[cfg(any(
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "macos", target_arch = "aarch64")
+        ))]
+        (OciPreview, [state, assignment, digest]) => {
+            contractor::oci(Path::new(state), assignment, digest, "preview", None)
+        }
+        #[cfg(any(
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "macos", target_arch = "aarch64")
+        ))]
+        (OciApprove, [state, assignment, digest, review]) => contractor::oci(
+            Path::new(state),
+            assignment,
+            digest,
+            "approve",
+            Some(Path::new(review)),
+        ),
+        #[cfg(any(
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "macos", target_arch = "aarch64")
+        ))]
+        (OciRun, [state, assignment, digest]) => {
+            contractor::oci(Path::new(state), assignment, digest, "run", None)
+        }
+        #[cfg(not(any(
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "macos", target_arch = "aarch64")
+        )))]
+        (OciPreview | OciApprove | OciRun, _) => Err(
+            "Shared Codex OCI rehearsal is only available on Linux x86-64 and Apple silicon".into(),
+        ),
+        #[cfg(any(
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "macos", target_arch = "aarch64")
+        ))]
+        (ClaudeOciPreview, [state, assignment, digest]) => {
+            crate::director_assignment::claude_oci::dispatch(
+                Path::new(state),
+                assignment,
+                digest,
+                "preview",
+                None,
+            )
+        }
+        #[cfg(any(
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "macos", target_arch = "aarch64")
+        ))]
+        (ClaudeOciApprove, [state, assignment, digest, file]) => {
+            crate::director_assignment::claude_oci::dispatch(
+                Path::new(state),
+                assignment,
+                digest,
+                "approve",
+                Some(Path::new(file)),
+            )
+        }
+        #[cfg(any(
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "macos", target_arch = "aarch64")
+        ))]
+        (ClaudeOciRun, [state, assignment, digest]) => {
+            crate::director_assignment::claude_oci::dispatch(
+                Path::new(state),
+                assignment,
+                digest,
+                "run",
+                None,
+            )
+        }
+        #[cfg(not(any(
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "macos", target_arch = "aarch64")
+        )))]
+        (ClaudeOciPreview | ClaudeOciApprove | ClaudeOciRun, _) => {
+            Err("Signed-out Claude OCI is not available on this platform".into())
         }
         (Preview, [state, assignment]) => contractor::review(Path::new(state), assignment, None),
         (Approve, [state, assignment, file]) => {
@@ -151,6 +258,19 @@ pub(crate) fn run(arguments: &[OsString]) -> Result<()> {
         (LivePreview | LiveApprove | LiveRun, args) => contractor::live(&arguments[0], args),
         _ => Err("Internal Contractor syntax does not match dispatch.".into()),
     }
+}
+
+fn claude_tool_recipient<'a>(
+    org: &'a std::ffi::OsStr,
+    catalog: &std::ffi::OsStr,
+) -> Result<(&'a str, [u8; 32])> {
+    if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        return Err("retained Claude tool qualification is available only on the approved Apple-silicon work host".into());
+    }
+    Ok((
+        org.to_str().ok_or("organization UUID must be UTF-8")?,
+        crate::oci_catalog::hash_arg(catalog.to_str().ok_or("OCI review SHA-256 must be UTF-8")?)?,
+    ))
 }
 
 #[cfg(test)]

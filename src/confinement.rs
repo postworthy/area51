@@ -110,6 +110,7 @@ pub(crate) fn run_managed_helper(
         codex_fd,
         claude_fds,
         claude_disk_fd,
+        oci_probe_disk_fd,
     } = managed_helper_args(arguments)?;
     if lease == generation.fd {
         return Err("scratch and installed generation descriptors must be distinct".into());
@@ -161,6 +162,29 @@ pub(crate) fn run_managed_helper(
         None
     };
     files.claude_disk = disk.as_ref();
+    let oci_disk = if let Some((fd, pin)) = oci_probe_disk_fd {
+        let file = claim_imported_fd(fd, &mut keep)?;
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        if files.oci_package_builder {
+            krun::check_package_disk_copy(&file, pin)?;
+        } else {
+            krun::check_oci_disk(&file, pin)?;
+        }
+        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+        krun::check_oci_disk(&file, pin)?;
+        Some(file)
+    } else {
+        None
+    };
+    files.oci_probe_disk = oci_disk.as_ref();
+    if let (Some(profile), Some(oci)) = (&disk, &oci_disk) {
+        use std::os::unix::fs::MetadataExt as _;
+        let profile = profile.metadata()?;
+        let oci = oci.metadata()?;
+        if (profile.dev(), profile.ino()) == (oci.dev(), oci.ino()) {
+            return Err("Claude profile and OCI backing cannot alias".into());
+        }
+    }
     host::close_inherited_fds_except(&keep)?;
     files.imported_codex = codex.as_ref();
     files.imported_claude = claude.as_ref().map(|(binary, loader)| (binary, loader));
@@ -212,6 +236,7 @@ struct ManagedHelperArgs<'a> {
     codex_fd: Option<RawFd>,
     claude_fds: Option<[RawFd; 2]>,
     claude_disk_fd: Option<RawFd>,
+    oci_probe_disk_fd: Option<(RawFd, krun::OciDiskPin)>,
 }
 
 fn managed_helper_args(arguments: &[std::ffi::OsString]) -> Result<ManagedHelperArgs<'_>> {
@@ -233,6 +258,200 @@ fn managed_helper_args(arguments: &[std::ffi::OsString]) -> Result<ManagedHelper
             .filter(|fd| *fd >= 3)
             .ok_or("invalid imported Contractor descriptor")
     };
+    #[cfg(any(
+        all(target_os = "linux", target_arch = "x86_64"),
+        all(target_os = "macos", target_arch = "aarch64")
+    ))]
+    if let [
+        oci,
+        backing,
+        bytes,
+        hash,
+        flag,
+        binary,
+        loader,
+        terminal,
+        callback,
+        org,
+        profile,
+    ] = overlay
+        && oci
+            == if cfg!(target_os = "macos") {
+                "--oci-apple-reviewed-fd"
+            } else {
+                "--oci-probe-disk-fd"
+            }
+        && flag == "--attended-claude-oci-fds"
+        && credential.is_none()
+    {
+        let [backing, binary, loader, terminal, callback, profile] = [
+            parse_fd(backing)?,
+            parse_fd(binary)?,
+            parse_fd(loader)?,
+            parse_fd(terminal)?,
+            parse_fd(callback)?,
+            parse_fd(profile)?,
+        ];
+        let mut distinct = [backing, binary, loader, terminal, callback, profile];
+        distinct.sort_unstable();
+        if distinct.windows(2).any(|pair| pair[0] == pair[1]) {
+            return Err("retained Claude OCI requires distinct inherited descriptors".into());
+        }
+        let org = org.to_str().ok_or("organization UUID must be UTF-8")?;
+        crate::poc::claude_login_settings(org)?;
+        if org == area51::protocol::CLAUDE_TERMINAL_ORG {
+            return Err("reserved synthetic organization cannot use retained Claude OCI".into());
+        }
+        let pin = krun::OciDiskPin::parse(
+            bytes.to_str().ok_or("invalid reviewed OCI size")?.parse()?,
+            hash.to_str().ok_or("invalid reviewed OCI digest")?,
+        )?;
+        return Ok(ManagedHelperArgs {
+            files: krun::GuestFiles {
+                retained_claude_oci: true,
+                attended_claude_org: Some(org),
+                operator_terminal: Some(terminal),
+                claude_callback_fd: Some(callback),
+                #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+                oci_catalog_pin: Some(pin),
+                ..krun::GuestFiles::EMPTY
+            },
+            credential: None,
+            codex_fd: None,
+            claude_fds: Some([binary, loader]),
+            claude_disk_fd: Some(profile),
+            oci_probe_disk_fd: Some((backing, pin)),
+        });
+    }
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    if let [flag, descriptor] = overlay
+        && (flag == "--oci-apple-fixture-fd" || flag == "--oci-apple-provisioner-fd")
+        && credential.is_none()
+    {
+        return Ok(ManagedHelperArgs {
+            files: krun::GuestFiles {
+                oci_provisioned: flag == "--oci-apple-provisioner-fd",
+                ..krun::GuestFiles::EMPTY
+            },
+            credential: None,
+            codex_fd: None,
+            claude_fds: None,
+            claude_disk_fd: None,
+            oci_probe_disk_fd: Some((
+                parse_fd(descriptor)?,
+                if flag == "--oci-apple-provisioner-fd" {
+                    krun::OciDiskPin::apple_provisioner()?
+                } else {
+                    krun::OciDiskPin::apple_fixture()?
+                },
+            )),
+        });
+    }
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    if let [flag, descriptor, bytes, digest] = overlay
+        && flag == "--oci-apple-reviewed-fd"
+        && credential.is_none()
+    {
+        let pin = krun::OciDiskPin::parse(
+            bytes
+                .to_str()
+                .ok_or("invalid reviewed Apple OCI size")?
+                .parse()?,
+            digest.to_str().ok_or("invalid reviewed Apple OCI digest")?,
+        )?;
+        return Ok(ManagedHelperArgs {
+            files: krun::GuestFiles {
+                oci_catalog_pin: Some(pin),
+                ..krun::GuestFiles::EMPTY
+            },
+            credential: None,
+            codex_fd: None,
+            claude_fds: None,
+            claude_disk_fd: None,
+            oci_probe_disk_fd: Some((parse_fd(descriptor)?, pin)),
+        });
+    }
+    #[cfg(any(
+        all(target_os = "linux", target_arch = "x86_64"),
+        all(target_os = "macos", target_arch = "aarch64")
+    ))]
+    if let [oci, disk, size, digest, flag, binary, loader] = overlay
+        && oci
+            == if cfg!(target_os = "macos") {
+                "--oci-apple-reviewed-fd"
+            } else {
+                "--oci-probe-disk-fd"
+            }
+        && flag == "--oci-claude-fixture-fds"
+        && credential.is_none()
+    {
+        let (disk, binary, loader) = (parse_fd(disk)?, parse_fd(binary)?, parse_fd(loader)?);
+        if disk == binary || disk == loader || binary == loader {
+            return Err("Claude OCI fixture requires three distinct descriptors".into());
+        }
+        let pin = krun::OciDiskPin::parse(
+            size.to_str().ok_or("invalid OCI size")?.parse()?,
+            digest.to_str().ok_or("invalid OCI digest")?,
+        )?;
+        return Ok(ManagedHelperArgs {
+            files: krun::GuestFiles {
+                oci_claude_fixture: true,
+                #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+                oci_catalog_pin: Some(pin),
+                ..krun::GuestFiles::EMPTY
+            },
+            credential: None,
+            codex_fd: None,
+            claude_fds: Some([binary, loader]),
+            claude_disk_fd: None,
+            oci_probe_disk_fd: Some((disk, pin)),
+        });
+    }
+    #[cfg(any(
+        all(target_os = "linux", target_arch = "x86_64"),
+        all(target_os = "macos", target_arch = "aarch64")
+    ))]
+    if let [oci, descriptor, size, digest, flag, operand] = overlay
+        && oci
+            == if cfg!(target_os = "macos") {
+                "--oci-apple-reviewed-fd"
+            } else {
+                "--oci-probe-disk-fd"
+            }
+        && credential.is_none()
+        && (flag == "--codex" || flag == "--imported-codex-fd")
+    {
+        let disk = parse_fd(descriptor)?;
+        let (path, codex_fd) = if flag == "--codex" {
+            if !Path::new(operand).is_absolute() {
+                return Err("Codex OCI payload requires an absolute installed path".into());
+            }
+            (Some(Path::new(operand)), None)
+        } else {
+            let fd = parse_fd(operand)?;
+            if fd == disk {
+                return Err("Codex and OCI require distinct descriptors".into());
+            }
+            (None, Some(fd))
+        };
+        let pin = krun::OciDiskPin::parse(
+            size.to_str().ok_or("invalid OCI size")?.parse()?,
+            digest.to_str().ok_or("invalid OCI digest")?,
+        )?;
+        return Ok(ManagedHelperArgs {
+            files: krun::GuestFiles {
+                codex: path,
+                #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+                oci_catalog_pin: Some(pin),
+                ..krun::GuestFiles::EMPTY
+            },
+            credential: None,
+            codex_fd,
+            claude_fds: None,
+            claude_disk_fd: None,
+            oci_probe_disk_fd: Some((disk, pin)),
+        });
+    }
     if let [flag, descriptor] = overlay
         && flag == "--imported-codex-fd"
     {
@@ -242,6 +461,35 @@ fn managed_helper_args(arguments: &[std::ffi::OsString]) -> Result<ManagedHelper
             codex_fd: Some(parse_fd(descriptor)?),
             claude_fds: None,
             claude_disk_fd: None,
+            oci_probe_disk_fd: None,
+        });
+    }
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    if let [flag, descriptor, size, digest] = overlay
+        && (flag == "--oci-probe-disk-fd"
+            || flag == "--oci-provision-disk-fd"
+            || flag == "--oci-package-copy-fd")
+        && credential.is_none()
+    {
+        return Ok(ManagedHelperArgs {
+            files: krun::GuestFiles {
+                oci_provisioned: flag != "--oci-probe-disk-fd",
+                oci_package_builder: flag == "--oci-package-copy-fd",
+                ..krun::GuestFiles::EMPTY
+            },
+            credential: None,
+            codex_fd: None,
+            claude_fds: None,
+            claude_disk_fd: None,
+            oci_probe_disk_fd: Some((
+                parse_fd(descriptor)?,
+                krun::OciDiskPin::parse(
+                    size.to_str()
+                        .ok_or("invalid OCI backing disk size")?
+                        .parse()?,
+                    digest.to_str().ok_or("invalid OCI backing disk digest")?,
+                )?,
+            )),
         });
     }
     if let [flag, binary, loader, tail @ ..] = overlay
@@ -313,6 +561,7 @@ fn managed_helper_args(arguments: &[std::ffi::OsString]) -> Result<ManagedHelper
             codex_fd: None,
             claude_fds: Some(fds),
             claude_disk_fd,
+            oci_probe_disk_fd: None,
         });
     }
     let files = match overlay {
@@ -373,6 +622,7 @@ fn managed_helper_args(arguments: &[std::ffi::OsString]) -> Result<ManagedHelper
         codex_fd: None,
         claude_fds: None,
         claude_disk_fd: None,
+        oci_probe_disk_fd: None,
     })
 }
 
@@ -516,6 +766,148 @@ mod tests {
                 "--synthetic-claude-relay",
                 "/synthetic/claude",
                 "/synthetic/loader",
+            ]),
+        ] {
+            assert!(managed_helper_args(&invalid).is_err(), "{invalid:?}");
+        }
+        Ok(())
+    }
+
+    #[cfg(any(
+        all(target_os = "linux", target_arch = "x86_64"),
+        all(target_os = "macos", target_arch = "aarch64")
+    ))]
+    #[test]
+    fn managed_claude_oci_never_admits_account_or_overlapping_descriptors() -> Result<()> {
+        let root = if cfg!(target_os = "macos") {
+            "--oci-apple-reviewed-fd"
+        } else {
+            "--oci-probe-disk-fd"
+        };
+        let hash = "ab".repeat(32);
+        let overlay = [
+            root,
+            "8",
+            "167772160",
+            &hash,
+            "--oci-claude-fixture-fds",
+            "9",
+            "10",
+        ];
+        let overlay_args = arguments(&overlay);
+        let accepted = managed_helper_args(&overlay_args)?;
+        assert_eq!(accepted.claude_fds, Some([9, 10]));
+        assert!(accepted.files.oci_claude_fixture && !accepted.files.oci_provisioned);
+        assert!(accepted.credential.is_none() && accepted.claude_disk_fd.is_none());
+        for (index, changed) in [
+            (0, "--oci-apple-provisioner-fd"),
+            (4, "--imported-claude-fds"),
+            (4, "--attended-claude-login-fds"),
+            (5, "8"),
+            (6, "9"),
+            (6, "2"),
+        ] {
+            let mut forged = overlay;
+            forged[index] = changed;
+            assert!(managed_helper_args(&arguments(&forged)).is_err());
+        }
+        let mut combined = arguments(&["/synthetic/credential-bus", "locator"]);
+        combined.extend(arguments(&overlay));
+        assert!(managed_helper_args(&combined).is_err());
+        combined = arguments(&overlay);
+        combined.extend(arguments(&["--attended-claude-login-fds", "11", "12"]));
+        assert!(managed_helper_args(&combined).is_err());
+        Ok(())
+    }
+
+    #[cfg(any(
+        all(target_os = "linux", target_arch = "x86_64"),
+        all(target_os = "macos", target_arch = "aarch64")
+    ))]
+    #[test]
+    fn retained_claude_oci_admits_only_the_explicit_paired_descriptor_profile() -> Result<()> {
+        let digest = "ab".repeat(32);
+        let root = if cfg!(target_os = "macos") {
+            "--oci-apple-reviewed-fd"
+        } else {
+            "--oci-probe-disk-fd"
+        };
+        let org = "4618b16c-47b0-4928-a323-f06bdfb074f5";
+        let argv = [
+            root,
+            "8",
+            "167772160",
+            &digest,
+            "--attended-claude-oci-fds",
+            "9",
+            "10",
+            "11",
+            "12",
+            org,
+            "13",
+        ];
+        let valid = arguments(&argv);
+        let parsed = managed_helper_args(&valid)?;
+        assert!(parsed.files.retained_claude_oci);
+        assert!(!parsed.files.oci_claude_fixture && !parsed.files.oci_provisioned);
+        assert_eq!(parsed.files.attended_claude_org, Some(org));
+        assert_eq!(parsed.claude_fds, Some([9, 10]));
+        assert_eq!(parsed.claude_disk_fd, Some(13));
+        assert_eq!(parsed.oci_probe_disk_fd.map(|pair| pair.0), Some(8));
+        for (index, replacement) in [
+            (0, "--oci-package-copy-fd"),
+            (4, "--attended-claude-login-fds"),
+            (4, "--oci-claude-fixture-fds"),
+            (10, "8"),
+            (8, "11"),
+            (7, "2"),
+            (9, area51::protocol::CLAUDE_TERMINAL_ORG),
+        ] {
+            let mut changed = argv;
+            changed[index] = replacement;
+            assert!(managed_helper_args(&arguments(&changed)).is_err());
+        }
+        assert!(managed_helper_args(&valid[..valid.len() - 1]).is_err());
+        let mut extra = arguments(&["/synthetic/credential-bus", "locator"]);
+        extra.extend(valid);
+        assert!(managed_helper_args(&extra).is_err());
+        Ok(())
+    }
+
+    #[cfg(any(
+        all(target_os = "linux", target_arch = "x86_64"),
+        all(target_os = "macos", target_arch = "aarch64")
+    ))]
+    #[test]
+    fn managed_codex_oci_requires_uncombined_read_only_backing() -> Result<()> {
+        let digest = "ab".repeat(32);
+        let flag = if cfg!(target_os = "macos") {
+            "--oci-apple-reviewed-fd"
+        } else {
+            "--oci-probe-disk-fd"
+        };
+        let size = "167772160";
+        let valid = arguments(&[flag, "8", size, &digest, "--codex", "/p/codex"]);
+        let parsed = managed_helper_args(&valid)?;
+        assert_eq!(parsed.files.codex, Some(Path::new("/p/codex")));
+        assert_eq!(parsed.oci_probe_disk_fd.map(|(fd, _)| fd), Some(8));
+        assert!(parsed.credential.is_none() && !parsed.files.oci_provisioned);
+        let valid = arguments(&[flag, "8", size, &digest, "--imported-codex-fd", "9"]);
+        assert_eq!(managed_helper_args(&valid)?.codex_fd, Some(9));
+        for invalid in [
+            arguments(&[flag, "8", size, &digest, "--imported-codex-fd", "8"]),
+            arguments(&[flag, "8", size, &digest, "--codex", "relative"]),
+            arguments(&[flag, "8", size, &digest, "--compiler", "/p/compiler"]),
+            arguments(&[
+                "--oci-provision-disk-fd",
+                "8",
+                size,
+                &digest,
+                "--codex",
+                "/p/codex",
+            ]),
+            arguments(&[
+                "/p/bus", "locator", flag, "8", size, &digest, "--codex", "/p/codex",
             ]),
         ] {
             assert!(managed_helper_args(&invalid).is_err(), "{invalid:?}");
@@ -755,6 +1147,14 @@ fn run_app_sandbox(
             }
         })?;
 
+    #[cfg(target_arch = "aarch64")]
+    if files.oci_probe_disk.is_some() {
+        use std::os::fd::AsRawFd;
+        eprintln!(
+            "App Sandbox authenticated the Director and attached the dedicated virtio broker port."
+        );
+        return krun::run_inherited_broker(library, worker, bridge.as_raw_fd(), files);
+    }
     let scratch = tempfile::Builder::new()
         .prefix("a51-")
         .permissions(Permissions::from_mode(0o700))
@@ -943,6 +1343,16 @@ mod linux {
             use std::os::fd::AsRawFd;
             let path = crate::krun::claude_disk_descriptor_path(disk.as_raw_fd());
             allow(&ruleset, Path::new(&path), READ_FILE | WRITE_FILE)?;
+        }
+        if let Some(disk) = files.oci_probe_disk {
+            use std::os::fd::AsRawFd;
+            let path = crate::krun::claude_disk_descriptor_path(disk.as_raw_fd());
+            let access = if files.oci_package_builder {
+                READ_FILE | WRITE_FILE
+            } else {
+                READ_FILE
+            };
+            allow(&ruleset, Path::new(&path), access)?;
         }
         allow(
             &ruleset,

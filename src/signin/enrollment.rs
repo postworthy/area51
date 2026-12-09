@@ -177,7 +177,16 @@ fn profile_lock(root: &Path, write: bool) -> Result<Option<File>> {
     let mode = if write { libc::LOCK_EX } else { libc::LOCK_SH };
     // SAFETY: the descriptor stays owned by Profiles until the operation ends.
     if unsafe { libc::flock(lock.as_raw_fd(), mode | libc::LOCK_NB) } != 0 {
-        return Err("another Director account operation holds the profile directory lock".into());
+        let error = io::Error::last_os_error();
+        return if error.kind() == io::ErrorKind::WouldBlock {
+            Err(io::Error::new(
+                error.kind(),
+                "another Director account operation holds the profile directory lock",
+            )
+            .into())
+        } else {
+            Err(error.into())
+        };
     }
     Ok(Some(lock))
 }

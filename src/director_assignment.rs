@@ -3,11 +3,18 @@
 pub(crate) mod checkout;
 pub(crate) mod checkpoint;
 pub(crate) mod claude;
+#[cfg(any(
+    all(target_os = "linux", target_arch = "x86_64"),
+    all(target_os = "macos", target_arch = "aarch64")
+))]
+pub(crate) mod claude_oci;
 pub(crate) mod contractor;
 pub(crate) mod inference;
 pub(crate) mod repository;
 pub(crate) mod repository_clearance;
 pub(crate) mod repository_inference;
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub(crate) mod repository_local;
 
 use std::{
     ffi::OsStr,

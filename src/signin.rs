@@ -454,6 +454,12 @@ pub(crate) fn with_director_inference(
     with_profile_inference(&profiles, profile, credentials::Store::director, run)
 }
 
+/// Reconcile a departed managed runner without opening any account credentials.
+pub(crate) fn with_managed_dispatch_lock(operation: impl FnOnce() -> Result<()>) -> Result<()> {
+    let _lock = enrollment::director_store_lock()?;
+    operation()
+}
+
 pub(crate) fn with_inference_recipient(
     directory: &std::path::Path,
     profile: &str,
@@ -577,23 +583,76 @@ pub(crate) fn synthetic_task_context_responses(
     })
 }
 
-#[cfg(test)]
+pub(crate) struct PreparedRepositoryFixture {
+    prepared: tls_fixture::PreparedResponses,
+    route: SubscriptionRoute,
+    token: zeroize::Zeroizing<String>,
+}
+
+impl PreparedRepositoryFixture {
+    pub(crate) fn bind() -> Result<Self> {
+        let mut random = zeroize::Zeroizing::new([0; 32]);
+        getrandom::fill(random.as_mut())?;
+        let token = zeroize::Zeroizing::new(crate::package_release::digest_hex(random.as_ref()));
+        let (route, prepared) = tls_fixture::PreparedResponses::bind()?;
+        Ok(Self {
+            prepared,
+            route,
+            token,
+        })
+    }
+
+    pub(crate) fn route(&self) -> &SubscriptionRoute {
+        &self.route
+    }
+
+    pub(crate) fn start(
+        self,
+        requests: usize,
+        mut events: impl FnMut(&str) -> Result<Vec<Value>> + Send + 'static,
+    ) -> Result<(
+        impl Fn() -> SubscriptionCredential,
+        tls_fixture::ServerHandle,
+    )> {
+        let expected = zeroize::Zeroizing::new(format!("Bearer {}", self.token.as_str()));
+        let server = self.prepared.start(requests, move |body, bearer| {
+            if !bool::from(subtle::ConstantTimeEq::ct_eq(
+                bearer.as_bytes(),
+                expected.as_bytes(),
+            )) {
+                return Err("repository fixture received a different synthetic bearer".into());
+            }
+            let stream: String = events(body)?
+                .into_iter()
+                .map(|event| format!("data: {event}\n\n"))
+                .collect();
+            Ok(tls_fixture::Reply::events(stream.into_bytes(), false))
+        })?;
+        Ok((
+            move || {
+                SubscriptionCredential::new(
+                    crate::responses::LOCAL_NATIVE_ACCOUNT.into(),
+                    self.token.clone(),
+                    u64::MAX,
+                )
+            },
+            server,
+        ))
+    }
+}
+
 pub(crate) fn synthetic_repository_responses(
     requests: usize,
-    mut events: impl FnMut(&str) -> Result<Vec<Value>> + Send + 'static,
-) -> Result<(SubscriptionRoute, tls_fixture::ServerHandle)> {
-    let (route, prepared) = tls_fixture::PreparedResponses::bind()?;
-    let server = prepared.start(requests, move |body, bearer| {
-        if bearer != "Bearer synthetic-repository-responses" {
-            return Err("repository fixture received a different synthetic bearer".into());
-        }
-        let stream: String = events(body)?
-            .into_iter()
-            .map(|event| format!("data: {event}\n\n"))
-            .collect();
-        Ok(tls_fixture::Reply::events(stream.into_bytes(), false))
-    })?;
-    Ok((route, server))
+    events: impl FnMut(&str) -> Result<Vec<Value>> + Send + 'static,
+) -> Result<(
+    SubscriptionRoute,
+    SubscriptionCredential,
+    tls_fixture::ServerHandle,
+)> {
+    let fixture = PreparedRepositoryFixture::bind()?;
+    let route = fixture.route().clone();
+    let (credential, server) = fixture.start(requests, events)?;
+    Ok((route, credential(), server))
 }
 
 pub fn director_signout(directory: &std::path::Path, name: &str, local_only: bool) -> Result<()> {

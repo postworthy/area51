@@ -29,6 +29,9 @@ pub(crate) fn run(
     approval: i64,
 ) -> Result<()> {
     require_installation_review(director, approved, installation)?;
+    if approved.initial_oci.is_some() {
+        return Err("the repository Clearance check does not support OCI selection".into());
+    }
     let mut ledger = Ledger::open_for_launch(state)?;
     let assignment = approved.capsule.assignment();
     ledger.preflight_repository_clearance(director, approval, assignment)?;

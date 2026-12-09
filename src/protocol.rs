@@ -44,6 +44,14 @@ pub const CONTRACTOR_ARTIFACT_RUN: u8 = 50;
 pub const CREDENTIAL_BOUNDARY_PROBE: u8 = 51;
 pub const ARCHIVE_PROPOSAL_STAGED: u8 = 52;
 pub const ASSEMBLY_FEEDBACK_REQUEST: u8 = 56;
+pub const CONTRACTOR_ENVIRONMENT_RUN: u8 = 0xa2;
+pub const CONTRACTOR_ENVIRONMENT_REQUEST: u8 = 0xa3;
+pub const CONTRACTOR_ENVIRONMENT_APPLY: u8 = 0xa4;
+pub const CONTRACTOR_ENVIRONMENT_RESULT: u8 = 0xa5;
+pub const CONTRACTOR_ENVIRONMENT_CONFIRMED: u8 = 0xa6;
+pub const CONTRACTOR_ENVIRONMENT_CONTINUE: u8 = 0xa7;
+pub const CLAUDE_OCI_FIXTURE: u8 = 0xab;
+pub const CLAUDE_OCI_BRIEF: &str = "Synthetic AREA51 exercise. Request the reviewed checksum tool before proposing a one-line Rust replacement.";
 // Managed-only optional v1 frame after PROBE: opcode, TCP and UDP ports (big-endian u16).
 pub const GUEST_IPV6_PROBE_V1: u8 = 67;
 // Managed-only request for the selected guest device inventory.
@@ -108,6 +116,10 @@ pub const CLAUDE_ATTENDED_ASSIGNMENT_RESULT: u8 = 0x96;
 pub const CLAUDE_ATTENDED_PROFILE_CLEANED: u8 = 0x97;
 pub const CLAUDE_ATTENDED_ASSIGNMENT_ACK: u8 = 0x98;
 pub const CLAUDE_ATTENDED_RETAINED_ASSIGNMENT_MODE: u8 = 8;
+pub const CLAUDE_ATTENDED_RETAINED_CHECKSUM_MODE: u8 = 9;
+pub const CLAUDE_ATTENDED_CHECKSUM_SECONDS: u64 = 100;
+pub const CLAUDE_ATTENDED_REFRESH_AUTHORITY: &str = "platform.claude.com:443";
+pub const CLAUDE_RETAINED_CHECKSUM_BRIEF: &str = "Request the AREA51 checksum tool with a short justification. Use the tool result to return a single Rust source line declaring pub const REVIEWED_SHA256: &str equal to the received lowercase hexadecimal checksum, with no Markdown. Do not guess the checksum.";
 pub const CLAUDE_ATTENDED_LOGIN_CONNECTIONS: usize = 8;
 pub const CLAUDE_ATTENDED_POLICY_CONNECTIONS: usize = 4;
 pub const CLAUDE_BROWSER_URL_LIMIT: usize = 4096;
@@ -213,6 +225,20 @@ pub const CONTRACTOR_RESULT: &str = "AREA51 contractor verified.";
 pub const CONTRACTOR_DELEGATION_RESULT: &str = "AREA51 contractor delegation denied.";
 pub const CONTRACTOR_SPAWN_V1_CALL: &str = "call_area51_spawn_v1";
 pub const CONTRACTOR_SPAWN_V2_CALL: &str = "call_area51_spawn_v2";
+pub const CONTRACTOR_ENVIRONMENT_TOOL: &str = "request_environment_tool";
+pub const CONTRACTOR_ENVIRONMENT_CALL: &str = "call_area51_environment";
+pub const CONTRACTOR_ENVIRONMENT_INPUT: &[u8] = b"AREA51 reviewed synthetic Contractor input\n";
+pub const CONTRACTOR_ENVIRONMENT_REASON: &str =
+    "Verify the reviewed synthetic input using the OCI checksum tool.";
+
+pub fn contractor_environment_receipt(digest: &[u8; 32]) -> String {
+    use std::fmt::Write as _;
+    let mut receipt = String::from("Activated checksum.sha256 in the current Hangar. SHA-256 ");
+    for byte in digest {
+        write!(&mut receipt, "{byte:02x}").expect("write to String");
+    }
+    receipt
+}
 
 pub fn contractor_prompt(capsule: Option<&TaskCapsule>) -> String {
     match capsule {
@@ -289,8 +315,13 @@ pub fn echo(stream: &mut (impl Read + Write), challenge: u8) -> io::Result<()> {
 }
 
 pub fn read_bounded_bytes(stream: &mut impl Read) -> io::Result<Vec<u8>> {
+    read_bytes_with_limit(stream, crate::agent::MAX_ARTIFACT_BYTES)
+}
+
+/// Reject an over-limit frame before allocating or reading its body.
+pub fn read_bytes_with_limit(stream: &mut impl Read, limit: usize) -> io::Result<Vec<u8>> {
     let size = usize::from(u16::from_be_bytes(read(stream)?));
-    if !(1..=crate::agent::MAX_ARTIFACT_BYTES).contains(&size) {
+    if !(1..=limit.min(crate::agent::MAX_ARTIFACT_BYTES)).contains(&size) {
         return Err(io::ErrorKind::InvalidData.into());
     }
     let mut bytes = vec![0; size];

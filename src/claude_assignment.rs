@@ -94,8 +94,25 @@ impl ClaudeAssignment {
     }
 
     pub fn prompt(&self) -> String {
+        self.render_prompt("No explanation, Markdown, or tool use.")
+    }
+
+    pub fn retained_checksum_prompt(&self) -> io::Result<String> {
+        if !matches!(
+            self.brief(),
+            protocol::CLAUDE_RETAINED_CHECKSUM_BRIEF | crate::contractor_elf_fixture::BRIEF
+        ) {
+            return Err(invalid(
+                "not an exact reviewed synthetic Contractor tool instruction",
+            ));
+        }
+        Ok(self
+            .render_prompt("Use only the specified AREA51 MCP tool. No explanation or Markdown."))
+    }
+
+    fn render_prompt(&self, restrictions: &str) -> String {
         format!(
-            "AREA51 reviewed single-file Rust assignment. Return only the complete replacement source for {name}, revision {revision}. No explanation, Markdown, or tool use. Work only from the instruction and file below.\n\nInstruction ({brief_bytes} bytes):\n{brief}\n\nApproved file {name} ({source_bytes} bytes):\n{source}",
+            "AREA51 reviewed single-file Rust assignment. Return only the complete replacement source for {name}, revision {revision}. {restrictions} Work only from the instruction and file below.\n\nInstruction ({brief_bytes} bytes):\n{brief}\n\nApproved file {name} ({source_bytes} bytes):\n{source}",
             name = self.filename(),
             revision = self.grant().revision,
             brief = self.brief(),
@@ -214,6 +231,28 @@ mod tests {
         let mut result = task.encode_result(b"valid source")?;
         result.push(b'\n');
         assert!(task.decode_result(&result).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn checksum_prompt_is_separate_and_does_not_disclose_the_checksum_input() -> io::Result<()> {
+        let regular = ClaudeAssignment::new(&capsule(8, 2), "synthetic source")?;
+        assert!(regular.retained_checksum_prompt().is_err());
+        let reviewed =
+            TaskCapsule::new(8, regular.grant(), protocol::CLAUDE_RETAINED_CHECKSUM_BRIEF)?;
+        let task = ClaudeAssignment::new(&reviewed, regular.source())?;
+        let prompt = task.retained_checksum_prompt()?;
+        assert!(prompt.contains("Use only the specified AREA51 MCP tool"));
+        assert!(
+            !prompt
+                .as_bytes()
+                .windows(protocol::CONTRACTOR_ENVIRONMENT_INPUT.len())
+                .any(|bytes| bytes == protocol::CONTRACTOR_ENVIRONMENT_INPUT)
+        );
+        assert!(
+            task.prompt()
+                .contains("No explanation, Markdown, or tool use")
+        );
         Ok(())
     }
 }

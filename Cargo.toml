@@ -20,6 +20,7 @@ ratatui = { version = "=0.30.2", default-features = false, features = ["crosster
 unicode-width = "=0.2.2"
 rusqlite = { version = "=0.43.0", default-features = false, features = ["backup", "bundled", "serialize"] }
 tempfile = "=3.27.0"
+tar = { version = "=0.4.46", default-features = false }
 ureq = { version = "=3.5.2", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
 rustls = { version = "=0.23.46", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 serde = { version = "=1.0.229", features = ["derive"] }

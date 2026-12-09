@@ -1021,7 +1021,7 @@ pub(crate) fn verify_installed_assembly_compiler(
     let root = installation.path.join(compiler);
     let mut pending = vec![root.clone()];
     let mut inventory = Vec::new();
-    let mut remaining = krun::MAX_COMPILER_BYTES;
+    let mut budget = krun::CompilerByteBudget::new();
     while let Some(path) = pending.pop() {
         let key = path
             .strip_prefix(&installation.path)?
@@ -1034,11 +1034,13 @@ pub(crate) fn verify_installed_assembly_compiler(
         if metadata.mode() & 0o7777 != mode || mode & 0o7022 != 0 {
             return Err("installed Assembly compiler entry permissions differ".into());
         }
-        let relative = path.strip_prefix(&root)?.as_os_str().as_encoded_bytes();
+        let relative = path.strip_prefix(&root)?;
         match digest {
             Some(expected) if metadata.is_file() && metadata.nlink() == 1 => {
-                let digest = digest_regular_file(&path, remaining)?;
-                remaining = remaining
+                let remaining = budget.remaining(relative);
+                let digest = digest_regular_file(&path, *remaining)
+                    .map_err(|error| format!("Assembly overlay entry {:?}: {error}", relative))?;
+                *remaining = remaining
                     .checked_sub(metadata.len())
                     .ok_or("Assembly compiler exceeds the byte limit")?;
                 let actual: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
@@ -1048,14 +1050,18 @@ pub(crate) fn verify_installed_assembly_compiler(
                     );
                 }
                 inventory.push((
-                    relative.to_vec(),
+                    relative.as_os_str().as_encoded_bytes().to_vec(),
                     krun::compiler_overlay_file_mode(mode),
                     Some(digest),
                 ));
             }
             None if metadata.is_dir() => {
-                if !relative.is_empty() {
-                    inventory.push((relative.to_vec(), 0o040755, None));
+                if !relative.as_os_str().is_empty() {
+                    inventory.push((
+                        relative.as_os_str().as_encoded_bytes().to_vec(),
+                        0o040755,
+                        None,
+                    ));
                 }
                 for entry in std::fs::read_dir(&path)? {
                     if pending.len() >= expected.len() {
@@ -1171,11 +1177,18 @@ fn digest_regular_file(path: &Path, max_bytes: u64) -> Result<[u8; 32]> {
         .open(path)
         .map_err(|error| format!("cannot verify installed {}: {error}", path.display()))?;
     let metadata = file.metadata()?;
-    if !metadata.is_file() || metadata.mode() & 0o022 != 0 || metadata.len() > max_bytes {
+    if !metadata.is_file() || metadata.mode() & 0o022 != 0 {
         return Err(
             "conformance requires bounded regular files without group or public write access"
                 .into(),
         );
+    }
+    if metadata.len() > max_bytes {
+        return Err(format!(
+            "verified file is {} bytes but only {max_bytes} bytes remain in its reviewed byte bound",
+            metadata.len(),
+        )
+        .into());
     }
     let mut digest = Sha256::new();
     let mut file = file.take(metadata.len() + 1);

@@ -242,7 +242,9 @@ pub(crate) fn attenuates(
     parent: &ApprovedRepositoryAssignment,
     child: &ApprovedRepositoryAssignment,
 ) -> bool {
-    parent.scope == child.scope
+    parent.capsule.require_single_output().is_ok()
+        && child.capsule.require_single_output().is_ok()
+        && parent.scope == child.scope
         && parent.capsule.assignment() != child.capsule.assignment()
         && parent.capsule.output() == child.capsule.output()
         && child

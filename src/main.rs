@@ -1,3 +1,4 @@
+mod budget_policy;
 mod claude_account_volume;
 #[cfg(any(all(target_os = "linux", target_env = "gnu"), target_os = "macos"))]
 mod cli_help;
@@ -8,7 +9,6 @@ mod conformance;
 mod contractor_cli;
 mod contractor_import;
 mod contractor_syntax;
-#[cfg(any(all(target_os = "linux", target_env = "gnu"), target_os = "macos"))]
 mod director;
 #[cfg(any(all(target_os = "linux", target_env = "gnu"), target_os = "macos"))]
 mod director_assembly;
@@ -27,17 +27,40 @@ mod host;
 mod krun;
 #[cfg(any(all(target_os = "linux", target_env = "gnu"), target_os = "macos"))]
 mod ledger;
+#[cfg(all(target_os = "linux", target_env = "gnu", target_arch = "x86_64"))]
+mod local_research_model;
+#[cfg(any(
+    all(target_os = "linux", target_env = "gnu", target_arch = "x86_64"),
+    all(target_os = "macos", target_arch = "aarch64")
+))]
+mod oci_catalog;
+#[cfg(all(target_os = "linux", target_env = "gnu", target_arch = "x86_64"))]
+mod oci_default;
+#[cfg(any(all(target_os = "linux", target_env = "gnu"), target_os = "macos"))]
+mod oci_layout;
+#[cfg(all(target_os = "linux", target_env = "gnu", target_arch = "x86_64"))]
+mod oci_materialize;
+#[cfg(all(target_os = "linux", target_env = "gnu", target_arch = "x86_64"))]
+mod oci_packages;
+#[cfg(any(all(target_os = "linux", target_env = "gnu"), target_os = "macos"))]
+mod oci_registry;
 #[cfg(any(all(target_os = "linux", target_env = "gnu"), target_os = "macos"))]
 mod package_release;
 #[cfg(any(all(target_os = "linux", target_env = "gnu"), target_os = "macos"))]
 mod poc;
 mod public_docs;
+#[cfg(all(target_os = "linux", target_env = "gnu", target_arch = "x86_64"))]
+mod research_apt;
+#[cfg(any(all(target_os = "linux", target_env = "gnu"), target_os = "macos"))]
+mod research_reference;
 #[cfg(any(all(target_os = "linux", target_env = "gnu"), target_os = "macos"))]
 mod responses;
 #[cfg(any(all(target_os = "linux", target_env = "gnu"), target_os = "macos"))]
 mod scratch;
 #[cfg(any(all(target_os = "linux", target_env = "gnu"), target_os = "macos"))]
 mod signin;
+#[cfg(all(target_os = "linux", target_env = "gnu", target_arch = "x86_64"))]
+mod tool_bundle;
 
 #[cfg(any(all(target_os = "linux", target_env = "gnu"), target_os = "macos"))]
 fn write_cli_query(
@@ -55,6 +78,18 @@ fn main() -> std::process::ExitCode {
 
     let args: Vec<_> = env::args_os().skip(1).collect();
     let result = match args.as_slice() {
+        [command, mode, ..]
+            if command
+                .to_str()
+                .zip(mode.to_str())
+                .is_some_and(|(command, mode)| {
+                    cli_help::retired_research_provisioning(command, mode)
+                }) =>
+        {
+            // Historical record formats remain supported. The old command
+            // entry points cannot acquire, stage, or boot a Research worker.
+            Err(cli_help::RESEARCH_PROVISIONING_RETIRED.into())
+        }
         [] if director::interactive_terminal() => director::open_console(None),
         [] => {
             println!(
@@ -79,6 +114,405 @@ fn main() -> std::process::ExitCode {
             })
         }
         [arg] if arg == "--help" => write_cli_query(cli_help::write),
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [help, topic] if help == "--help" && topic == "legacy-research" => {
+            write_cli_query(cli_help::write_legacy_research)
+        }
+        [command, mode, state, rest @ ..] if command == "image" && mode == "offline-allowlist" => {
+            (|| {
+                let args: Vec<&str> = rest
+                    .iter()
+                    .map(|arg| arg.to_str().ok_or("invalid offline OCI allowlist argument"))
+                    .collect::<std::result::Result<_, _>>()?;
+                let values = match args.as_slice() {
+                    [] => None,
+                    ["--set", values @ ..] => Some(values),
+                    _ => {
+                        return Err(
+                            "Use image offline-allowlist STATE [--set [sha256:DIGEST ...]].".into(),
+                        );
+                    }
+                };
+                oci_layout::offline_allowlist(
+                    Path::new(state),
+                    values,
+                    &mut std::io::stdout().lock(),
+                )
+            })()
+        }
+        [command, mode, state, rest @ ..]
+            if command == "image" && mode == "source-policy" && rest.len() <= 1 =>
+        {
+            oci_registry::policy(
+                Path::new(state),
+                rest.first().map(|arg| arg.to_str().unwrap_or_default()),
+                &mut std::io::stdout().lock(),
+            )
+        }
+        [command, mode, state, rest @ ..]
+            if command == "image"
+                && matches!(
+                    mode.to_str(),
+                    Some("search-hub" | "tags-hub" | "resolve-hub" | "review-hub")
+                ) =>
+        {
+            (|| {
+                let args: Vec<&str> = rest
+                    .iter()
+                    .map(|arg| arg.to_str().ok_or("OCI discovery needs UTF-8 arguments"))
+                    .collect::<std::result::Result<_, _>>()?;
+                let operation = mode
+                    .to_str()
+                    .and_then(|mode| mode.strip_suffix("-hub"))
+                    .ok_or("invalid OCI discovery operation")?;
+                oci_registry::Discovery::parse(operation, &args)?
+                    .write(Path::new(state), &mut std::io::stdout().lock())
+            })()
+        }
+        [command, mode, state, address, platform, digest]
+            if command == "image" && mode == "pull-hub" =>
+        {
+            oci_registry::pull(
+                Path::new(state),
+                address.to_str().unwrap_or_default(),
+                platform.to_str().unwrap_or_default(),
+                digest.to_str().unwrap_or_default(),
+                &mut std::io::stdout().lock(),
+            )
+        }
+        [command, mode, layout, digest, platform]
+            if command == "image" && mode == "inspect-layout" =>
+        {
+            oci_layout::write_inspection(
+                Path::new(layout),
+                digest.to_str().unwrap_or_default(),
+                platform.to_str().unwrap_or_default(),
+                &mut std::io::stdout().lock(),
+            )
+        }
+        [command, mode, state, execution, request]
+            if command == "image" && mode == "tool-grant-preview" =>
+        {
+            director_assignment::repository_inference::tool_grant(
+                Path::new(state),
+                execution,
+                request,
+                None,
+            )
+        }
+        [command, mode, state, execution, request, review]
+            if command == "image" && mode == "tool-grant-approve" =>
+        {
+            director_assignment::repository_inference::tool_grant(
+                Path::new(state),
+                execution,
+                request,
+                Some(Path::new(review)),
+            )
+        }
+        [command, mode, state, execution, request]
+            if command == "image" && mode == "tool-grant-revoke" =>
+        {
+            director_assignment::repository_inference::revoke_tool_grant(
+                Path::new(state),
+                execution,
+                request,
+            )
+        }
+        [command, mode, state, rest @ ..]
+            if command == "image" && mode == "tool-needs" && rest.len() <= 1 =>
+        {
+            (|| {
+                let execution = rest
+                    .first()
+                    .map(|value| director_assignment::execution_id(value))
+                    .transpose()?;
+                director::with_verified_state(Path::new(state), false, |path, _| {
+                    if ledger::Ledger::director_catalog_exists(path)? {
+                        ledger::Ledger::open_director_read_only(path)?
+                            .write_catalog_needs(execution, std::io::stdout().lock())?;
+                    }
+                    Ok(())
+                })
+            })()
+        }
+        [command, mode, state, layout, digest, platform]
+            if command == "image" && mode == "import-layout" =>
+        {
+            oci_layout::import_layout(
+                Path::new(state),
+                Path::new(layout),
+                digest.to_str().unwrap_or_default(),
+                platform.to_str().unwrap_or_default(),
+                &mut std::io::stdout().lock(),
+            )
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [command, mode, state, layout, digest, platform]
+            if command == "image" && mode == "offline-prepare" =>
+        {
+            oci_materialize::prepare_offline(
+                Path::new(state),
+                Path::new(layout),
+                digest.to_str().unwrap_or_default(),
+                platform.to_str().unwrap_or_default(),
+                &mut std::io::stdout().lock(),
+            )
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [command, mode, state, digest, platform, unpacker, pin]
+            if command == "image" && mode == "materialize" =>
+        {
+            oci_materialize::prepare(
+                Path::new(state),
+                digest.to_str().unwrap_or_default(),
+                platform.to_str().unwrap_or_default(),
+                Path::new(unpacker),
+                pin.to_str().unwrap_or_default(),
+                &mut std::io::stdout().lock(),
+            )
+        }
+        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+        [command, mode, state, program, cell, digest, tools]
+            if command == "image" && mode == "materialize-apple" =>
+        {
+            (|| {
+                let placement = ledger::Scope {
+                    program: director::organization_name(program)?,
+                    cell: director::organization_name(cell)?,
+                };
+                let manifest = digest
+                    .to_str()
+                    .ok_or("expected an exact ARM64 OCI manifest")?;
+                poc::oci_apple_materialize::prepare(
+                    Path::new(state),
+                    placement,
+                    manifest,
+                    Path::new(tools),
+                    &mut std::io::stdout().lock(),
+                )
+            })()
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [command, digest, platform] if command == "--oci-materialize-helper" => {
+            oci_materialize::helper(
+                digest.to_str().unwrap_or_default(),
+                platform.to_str().unwrap_or_default(),
+            )
+        }
+        #[cfg(any(
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "macos", target_arch = "aarch64")
+        ))]
+        [
+            command,
+            mode,
+            state,
+            program,
+            cell,
+            digest,
+            platform,
+            expires,
+            rest @ ..,
+        ] if command == "image"
+            && ((mode == "catalog-preview" && rest.is_empty())
+                || (mode == "catalog-approve" && rest.len() == 1)) =>
+        {
+            (|| {
+                let expires = expires
+                    .to_str()
+                    .ok_or("invalid OCI approval expiry")?
+                    .parse()?;
+                oci_catalog::review(
+                    Path::new(state),
+                    oci_catalog::scope(program, cell)?,
+                    digest.to_str().unwrap_or_default(),
+                    platform.to_str().unwrap_or_default(),
+                    expires,
+                    rest.first().map(Path::new),
+                    &mut std::io::stdout().lock(),
+                )
+            })()
+        }
+        #[cfg(any(
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "macos", target_arch = "aarch64")
+        ))]
+        [command, mode, state, hash] if command == "image" && mode == "catalog-revoke" => {
+            oci_catalog::hash_arg(hash.to_str().unwrap_or_default())
+                .and_then(|hash| oci_catalog::revoke(Path::new(state), hash))
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [
+            command,
+            mode,
+            state,
+            program,
+            cell,
+            parent,
+            draft,
+            rest @ ..,
+        ] if command == "image"
+            && ((mode == "package-preview" && rest.is_empty())
+                || (mode == "package-prepare" && rest.len() == 1)) =>
+        {
+            (|| {
+                oci_packages::prepare(
+                    Path::new(state),
+                    oci_catalog::scope(program, cell)?,
+                    oci_catalog::hash_arg(parent.to_str().unwrap_or_default())?,
+                    Path::new(draft),
+                    rest.first().map(Path::new),
+                    &mut std::io::stdout().lock(),
+                )
+            })()
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [
+            command,
+            mode,
+            state,
+            program,
+            cell,
+            preparation,
+            expires,
+            rest @ ..,
+        ] if command == "image"
+            && ((mode == "package-catalog-preview" && rest.is_empty())
+                || (mode == "package-catalog-approve" && rest.len() == 1)) =>
+        {
+            (|| {
+                oci_catalog::review_packaged(
+                    Path::new(state),
+                    oci_catalog::scope(program, cell)?,
+                    preparation
+                        .to_str()
+                        .ok_or("invalid package preparation digest")?,
+                    expires
+                        .to_str()
+                        .ok_or("invalid package approval expiry")?
+                        .parse()?,
+                    rest.first().map(Path::new),
+                    &mut std::io::stdout().lock(),
+                )
+            })()
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [
+            command,
+            mode,
+            state,
+            program,
+            cell,
+            parent,
+            draft,
+            rest @ ..,
+        ] if command == "image"
+            && ((mode == "package-policy-preview" && rest.is_empty())
+                || (mode == "package-policy-approve" && rest.len() == 1)) =>
+        {
+            (|| {
+                research_apt::catalog_command(
+                    Path::new(state),
+                    oci_catalog::scope(program, cell)?,
+                    oci_catalog::hash_arg(parent.to_str().unwrap_or_default())?,
+                    research_apt::CatalogCommand::Policy(
+                        Path::new(draft),
+                        rest.first().map(Path::new),
+                    ),
+                    &mut std::io::stdout().lock(),
+                )
+            })()
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [command, mode, state, program, cell, parent, policy, request]
+            if command == "image" && mode == "package-acquire" =>
+        {
+            (|| {
+                research_apt::catalog_command(
+                    Path::new(state),
+                    oci_catalog::scope(program, cell)?,
+                    oci_catalog::hash_arg(parent.to_str().unwrap_or_default())?,
+                    research_apt::CatalogCommand::Acquire(
+                        policy.to_str().ok_or("invalid package policy digest")?,
+                        Path::new(request),
+                    ),
+                    &mut std::io::stdout().lock(),
+                )
+            })()
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [command, mode, state, policy] if command == "image" && mode == "package-policy-revoke" => {
+            research_apt::revoke(Path::new(state), policy.to_str().unwrap_or_default())
+        }
+        [command, mode, state] if command == "hangar" && mode == "recovery-list" => {
+            director_assignment::repository::hangar_recovery_list(Path::new(state))
+        }
+        [command, mode, state, program, cell, file, rest @ ..]
+            if command == "source" && mode == "publish-opaque" && rest.len() <= 1 =>
+        {
+            director_assignment::repository::publish_opaque(
+                Path::new(state),
+                program,
+                cell,
+                Path::new(file),
+                rest.first().map(|arg| arg.as_os_str()),
+            )
+        }
+        [command, mode, state, execution, seal, output]
+            if command == "hangar" && mode == "recover" =>
+        {
+            director_assignment::repository::hangar_recover(
+                Path::new(state),
+                execution,
+                seal,
+                Path::new(output),
+            )
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [command, mode, state, file, digest] if command == "image" && mode == "tool-import" => {
+            tool_bundle::import(
+                Path::new(state),
+                Path::new(file),
+                digest.to_str().unwrap_or_default(),
+            )
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [command, mode, models, name, digest]
+            if command == "source" && mode == "reference-model-check" =>
+        {
+            local_research_model::qualify(Path::new(models), name, digest, None, None)
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [command, mode, models, name, digest, timeout]
+            if command == "source" && mode == "reference-model-check" =>
+        {
+            local_research_model::qualify(Path::new(models), name, digest, Some(timeout), None)
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [command, mode, models, name, digest, timeout, thinking]
+            if command == "source" && mode == "reference-model-check" =>
+        {
+            local_research_model::qualify(
+                Path::new(models),
+                name,
+                digest,
+                Some(timeout),
+                Some(thinking),
+            )
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [
+            command,
+            host_namespace,
+            model,
+            digest,
+            seconds,
+            thinking,
+            format,
+        ] if command == "--local-research-model-helper" => {
+            local_research_model::helper(host_namespace, model, digest, seconds, thinking, format)
+        }
         [command] if command == "init" => director::report(None, true),
         [command, directory] if command == "init" => {
             director::report(Some(Path::new(directory)), true)
@@ -107,6 +541,12 @@ fn main() -> std::process::ExitCode {
         }
         [command, state, assignment] if command == "__console-commission" => {
             director::commission_supervisor(Path::new(state), assignment)
+        }
+        [command, state, owner] if command == "__repository-queue-dispatch" => {
+            director_assignment::repository_inference::dispatch_queue(Path::new(state), owner)
+        }
+        [command, state, directory, action] if command == "__director-operator-job" => {
+            director::run_operator_job(Path::new(state), directory, action)
         }
         [command, arguments @ ..] if command == "package" => package_release::command(arguments),
         [command, arguments @ ..] if command == "handoff" => handoff::command(arguments),
@@ -263,8 +703,188 @@ fn main() -> std::process::ExitCode {
                 Some(Path::new(reviewed)),
             )
         }
+        [command, mode, state, draft, input]
+            if command == "source" && mode == "reference-preview" =>
+        {
+            research_reference::review(Path::new(state), Path::new(draft), Path::new(input), None)
+        }
+        [command, mode, state, draft, input, reviewed]
+            if command == "source" && mode == "reference-approve" =>
+        {
+            research_reference::review(
+                Path::new(state),
+                Path::new(draft),
+                Path::new(input),
+                Some(Path::new(reviewed)),
+            )
+        }
+        [command, mode, state, draft, reviewed]
+            if command == "source" && mode == "reference-stage" =>
+        {
+            research_reference::stage(Path::new(state), Path::new(draft), Path::new(reviewed))
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [command, mode, state, draft, reference, policy, rest @ ..]
+            if command == "source"
+                && ((mode == "package-policy-preview" && rest.is_empty())
+                    || (mode == "package-policy-approve" && rest.len() == 1)) =>
+        {
+            research_reference::package_policy(
+                Path::new(state),
+                Path::new(draft),
+                Path::new(reference),
+                Path::new(policy),
+                rest.first().map(Path::new),
+            )
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [command, mode, state, draft, reference, policy, request]
+            if command == "source" && mode == "package-request" =>
+        {
+            research_reference::package_request(
+                Path::new(state),
+                Path::new(draft),
+                Path::new(reference),
+                policy.to_str().unwrap_or_default(),
+                Path::new(request),
+            )
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [command, mode, state, policy]
+            if command == "source" && mode == "package-policy-revoke" =>
+        {
+            research_apt::revoke(Path::new(state), policy.to_str().unwrap_or_default())
+        }
+        [command, mode, state, draft, reference, plan]
+            if command == "source" && mode == "reference-observe-preview" =>
+        {
+            research_reference::observe(
+                Path::new(state),
+                Path::new(draft),
+                Path::new(reference),
+                Path::new(plan),
+                None,
+            )
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [command, mode, state, draft, reference, plan]
+            if command == "source" && mode == "reference-prepare-observe-preview" =>
+        {
+            research_reference::observe_prepared(
+                Path::new(state),
+                Path::new(draft),
+                Path::new(reference),
+                Path::new(plan),
+                None,
+            )
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [
+            command,
+            mode,
+            state,
+            draft,
+            reference,
+            plan,
+            reviewed,
+            receipt,
+        ] if command == "source" && mode == "reference-observe-prepared" => {
+            research_reference::observe_prepared(
+                Path::new(state),
+                Path::new(draft),
+                Path::new(reference),
+                Path::new(plan),
+                Some((Path::new(reviewed), Path::new(receipt))),
+            )
+        }
+        [
+            command,
+            mode,
+            state,
+            draft,
+            reference,
+            plan,
+            reviewed,
+            receipt,
+        ] if command == "source" && mode == "reference-observe" => research_reference::observe(
+            Path::new(state),
+            Path::new(draft),
+            Path::new(reference),
+            Path::new(plan),
+            Some((Path::new(reviewed), Path::new(receipt))),
+        ),
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [command, mode, state, draft, reference, plan]
+            if command == "source" && mode == "reference-spec-preview" =>
+        {
+            research_reference::spec::run(
+                Path::new(state),
+                Path::new(draft),
+                Path::new(reference),
+                Path::new(plan),
+                None,
+            )
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [command, mode, state, draft, reference, plan, reviewed, spec]
+            if command == "source" && mode == "reference-spec" =>
+        {
+            research_reference::spec::run(
+                Path::new(state),
+                Path::new(draft),
+                Path::new(reference),
+                Path::new(plan),
+                Some((Path::new(reviewed), Path::new(spec))),
+            )
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [command, mode, state, draft, source, spec]
+            if command == "clearance" && mode == "clean-room-preview" =>
+        {
+            research_reference::clearance::run(
+                Path::new(state),
+                Path::new(draft),
+                Path::new(source),
+                Path::new(spec),
+                None,
+            )
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [command, mode, state, draft, source, spec, review, output]
+            if command == "clearance" && mode == "clean-room-apply" =>
+        {
+            research_reference::clearance::run(
+                Path::new(state),
+                Path::new(draft),
+                Path::new(source),
+                Path::new(spec),
+                Some((Path::new(review), Path::new(output))),
+            )
+        }
         [command, mode, state, execution] if command == "source" && mode == "disclosure" => {
             director_assignment::source_disclosure(Path::new(state), execution)
+        }
+        [command, mode, state, execution, path, name]
+            if command == "source" && mode == "patch-handoff-preview" =>
+        {
+            director_assignment::repository::patch_handoff(
+                Path::new(state),
+                execution,
+                path,
+                name,
+                None,
+            )
+        }
+        [command, mode, state, execution, path, name, reviewed]
+            if command == "source" && mode == "patch-handoff-approve" =>
+        {
+            director_assignment::repository::patch_handoff(
+                Path::new(state),
+                execution,
+                path,
+                name,
+                Some(Path::new(reviewed)),
+            )
         }
         [command, mode, state, checkout, execution]
             if command == "source" && mode == "checkout-patch" =>
@@ -505,6 +1125,32 @@ fn main() -> std::process::ExitCode {
         {
             director_assignment::repository_clearance::check(Path::new(state), assignment, approval)
         }
+        [command, mode, state, clearance, assignment]
+            if command == "clearance"
+                && (mode == "implementation-preview"
+                    || mode == "implementation-hosted-preview") =>
+        {
+            director_assignment::repository_clearance::implementation_review(
+                Path::new(state),
+                clearance,
+                assignment,
+                mode == "implementation-hosted-preview",
+                None,
+            )
+        }
+        [command, mode, state, clearance, assignment, review]
+            if command == "clearance"
+                && (mode == "implementation-approve"
+                    || mode == "implementation-hosted-approve") =>
+        {
+            director_assignment::repository_clearance::implementation_review(
+                Path::new(state),
+                clearance,
+                assignment,
+                mode == "implementation-hosted-approve",
+                Some(Path::new(review)),
+            )
+        }
         [command, mode, state, draft] if command == "clearance" && mode == "preview" => {
             ledger::clearance::review(Path::new(state), Path::new(draft), None)
         }
@@ -521,6 +1167,40 @@ fn main() -> std::process::ExitCode {
                     director_assignment::LaunchMode::AssemblyFeedback(run),
                 )
             })
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [command, mode, state, draft, candidate]
+            if command == "integrate" && mode == "clean-room-preview" =>
+        {
+            research_reference::verification::run(
+                Path::new(state),
+                Path::new(draft),
+                Path::new(candidate),
+                None,
+            )
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [command, mode, state, candidate, review, report, destination]
+            if command == "integrate" && mode == "clean-room-export" =>
+        {
+            research_reference::verification::export(
+                Path::new(state),
+                Path::new(candidate),
+                Path::new(review),
+                Path::new(report),
+                Path::new(destination),
+            )
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [command, mode, state, draft, candidate, review, report]
+            if command == "integrate" && mode == "clean-room-verify" =>
+        {
+            research_reference::verification::run(
+                Path::new(state),
+                Path::new(draft),
+                Path::new(candidate),
+                Some((Path::new(review), Path::new(report))),
+            )
         }
         [command, mode, state, draft] if command == "integrate" && mode == "repository-preview" => {
             director_assembly::repository::preview(Path::new(state), Path::new(draft))
@@ -541,6 +1221,42 @@ fn main() -> std::process::ExitCode {
         }
         [command, mode, state, run] if command == "integrate" && mode == "repository-result" => {
             director_assembly::repository::result(Path::new(state), run)
+        }
+        [command, mode, state, run] if command == "integrate" && mode == "repository-lockfile" => {
+            director_assembly::repository::lockfile(Path::new(state), run)
+        }
+        [command, mode, state, execution, entry, sources @ ..]
+            if command == "integrate" && mode == "patch-verifier-preview" =>
+        {
+            director_assembly::patch_verifier::command(
+                Path::new(state),
+                execution,
+                entry,
+                sources,
+                director_assembly::patch_verifier::Action::Preview,
+            )
+        }
+        [command, mode, state, execution, review, entry, sources @ ..]
+            if command == "integrate" && mode == "patch-verifier-approve" =>
+        {
+            director_assembly::patch_verifier::command(
+                Path::new(state),
+                execution,
+                entry,
+                sources,
+                director_assembly::patch_verifier::Action::Approve(Path::new(review)),
+            )
+        }
+        [command, mode, state, execution, entry, sources @ ..]
+            if command == "integrate" && mode == "patch-verifier-run" =>
+        {
+            director_assembly::patch_verifier::command(
+                Path::new(state),
+                execution,
+                entry,
+                sources,
+                director_assembly::patch_verifier::Action::Run,
+            )
         }
         [command, mode, state, draft] if command == "integrate" && mode == "feedback-preview" => {
             ledger::assembly_feedback::review(Path::new(state), Path::new(draft), None)
@@ -743,6 +1459,55 @@ fn main() -> std::process::ExitCode {
             poc::test_app_sandbox(Path::new(app), Path::new(canary_parent))
         }
         [poc, command] if poc == "poc" && command == "measure-native" => poc::measurements::run(),
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [poc, command, state, disk] if poc == "poc" && command == "oci-base-disk" => {
+            poc::probe_oci_base(Path::new(state), Path::new(disk))
+        }
+        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+        [poc, command, state, disk] if poc == "poc" && command == "oci-apple-fixture" => {
+            poc::probe_apple_oci_base(Path::new(state), Path::new(disk))
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [prefix, command, state, program, cell]
+            if (prefix == "poc" && command == "oci-default-run")
+                || (prefix == "image" && command == "default-prepare") =>
+        {
+            oci_catalog::scope(program, cell).and_then(|scope| {
+                oci_default::run(Path::new(state), scope, &mut std::io::stdout().lock())
+            })
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [image, command, state, program, cell, expires, rest @ ..]
+            if image == "image"
+                && ((command == "default-catalog-preview" && rest.is_empty())
+                    || (command == "default-catalog-approve" && rest.len() == 1)) =>
+        {
+            (|| {
+                oci_catalog::review_default(
+                    Path::new(state),
+                    oci_catalog::scope(program, cell)?,
+                    expires.to_str().ok_or("invalid OCI expiry")?.parse()?,
+                    rest.first().map(Path::new),
+                    &mut std::io::stdout().lock(),
+                )
+            })()
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [image, command, state, digest] if image == "image" && command == "default-revoke" => {
+            oci_default::revoke(Path::new(state), digest.to_str().unwrap_or_default())
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [poc, command, state, program, cell, hash]
+            if poc == "poc" && command == "oci-catalog-run" =>
+        {
+            (|| {
+                poc::probe_oci_catalog(
+                    Path::new(state),
+                    oci_catalog::scope(program, cell)?,
+                    oci_catalog::hash_arg(hash.to_str().unwrap_or_default())?,
+                )
+            })()
+        }
         [poc, command, state, bundle, worker] if poc == "poc" && command == "managed-run" => {
             poc::managed_run(Path::new(bundle), Path::new(worker), Path::new(state))
         }
@@ -950,6 +1715,69 @@ fn main() -> std::process::ExitCode {
         [poc, cmd, directory] if poc == "poc" && cmd == "live-subscription-init" => {
             poc::prepare_live_subscription(Path::new(directory))
         }
+        #[cfg(any(
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "macos", target_arch = "aarch64")
+        ))]
+        [poc, mode]
+            if poc == "poc"
+                && (mode == "contractor-tool-draft" || mode == "contractor-elf-draft") =>
+        {
+            let probe = if mode == "contractor-elf-draft" {
+                area51::contractor_tool_result::ProbeKind::ElfHeader
+            } else {
+                area51::contractor_tool_result::ProbeKind::Checksum
+            };
+            director_assignment::contractor::tool_draft(probe)
+        }
+        [poc, mode, state, approval] if poc == "poc" && mode == "contractor-tool-revoke" => {
+            director_assignment::contractor::revoke_tool_recipient(Path::new(state), approval)
+        }
+        #[cfg(any(
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "macos", target_arch = "aarch64")
+        ))]
+        [poc, mode, state, assignment, catalog]
+            if poc == "poc" && mode == "contractor-tool-assignment-preview" =>
+        {
+            director_assignment::contractor::tool_assignment(
+                Path::new(state),
+                assignment,
+                catalog,
+                None,
+            )
+        }
+        #[cfg(any(
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "macos", target_arch = "aarch64")
+        ))]
+        [poc, mode, state, assignment, catalog, review]
+            if poc == "poc" && mode == "contractor-tool-assignment-approve" =>
+        {
+            director_assignment::contractor::tool_assignment(
+                Path::new(state),
+                assignment,
+                catalog,
+                Some(Path::new(review)),
+            )
+        }
+        #[cfg(any(
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "macos", target_arch = "aarch64")
+        ))]
+        [poc, mode, args @ ..]
+            if poc == "poc"
+                && matches!(
+                    mode.to_str(),
+                    Some(
+                        "contractor-tool-preview"
+                            | "contractor-tool-approve"
+                            | "contractor-tool-run"
+                    )
+                ) =>
+        {
+            director_assignment::contractor::tool_recipient(mode, args)
+        }
         [poc, cmd, bundle, worker] if poc == "poc" && cmd == "live-subscription-gate" => {
             poc::live_subscription_gate_probe(Path::new(bundle), Path::new(worker))
         }
@@ -961,6 +1789,9 @@ fn main() -> std::process::ExitCode {
         }
         [auth, cmd, state] if auth == "auth" && cmd == "managed-inference-usage" => {
             director_assignment::inference::usage(Path::new(state))
+        }
+        [auth, cmd, state, approval] if auth == "auth" && cmd == "repository-inference-revoke" => {
+            director_assignment::repository_inference::revoke_recipient(Path::new(state), approval)
         }
         [auth, cmd, arguments @ ..]
             if auth == "auth"
@@ -974,6 +1805,33 @@ fn main() -> std::process::ExitCode {
                 ) =>
         {
             director_assignment::repository_inference::live(cmd, arguments)
+        }
+        [auth, cmd, arguments @ ..]
+            if auth == "auth"
+                && matches!(
+                    cmd.to_str(),
+                    Some(
+                        "repository-budget-list"
+                            | "repository-budget-approve"
+                            | "repository-budget-deny"
+                    )
+                ) =>
+        {
+            director_assignment::repository_inference::budget_command(cmd, arguments)
+        }
+        [auth, cmd, arguments @ ..]
+            if auth == "auth"
+                && matches!(
+                    cmd.to_str(),
+                    Some(
+                        "repository-queue-enqueue"
+                            | "repository-queue-list"
+                            | "repository-queue-cancel"
+                            | "repository-queue-resume"
+                    )
+                ) =>
+        {
+            director_assignment::repository_inference::queue_command(cmd, arguments)
         }
         [auth, cmd, arguments @ ..]
             if auth == "auth"
@@ -1060,6 +1918,71 @@ fn main() -> std::process::ExitCode {
                 None,
             )
         }
+        [assign, cmd, state, assignment] if assign == "assign" && cmd == "repository-invoke" => {
+            director_assignment::repository::invoke(Path::new(state), assignment)
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [assign, cmd, state, assignment, draft, args @ ..]
+            if assign == "assign"
+                && (cmd == "repository-local-preview" || cmd == "repository-local-run") =>
+        {
+            director_assignment::repository_local::command(
+                cmd,
+                Path::new(state),
+                assignment,
+                Path::new(draft),
+                args,
+            )
+        }
+        [assign, cmd, state, execution]
+            if assign == "assign" && cmd == "repository-invocation-result" =>
+        {
+            director_assignment::repository::invocation_result(Path::new(state), execution)
+        }
+        #[cfg(any(
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "macos", target_arch = "aarch64")
+        ))]
+        [
+            poc,
+            cmd,
+            state,
+            assignment,
+            catalog_review,
+            replacement,
+            note,
+        ] if poc == "poc" && cmd == "repository-base-cutover" => {
+            director_assignment::repository::rehearse_base_cutover(
+                Path::new(state),
+                assignment,
+                catalog_review,
+                Path::new(replacement),
+                Path::new(note),
+            )
+        }
+        #[cfg(any(
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "macos", target_arch = "aarch64")
+        ))]
+        [
+            poc,
+            cmd,
+            state,
+            assignment,
+            target,
+            replacement,
+            note,
+            rest @ ..,
+        ] if poc == "poc" && cmd == "repository-model-cutover" && rest.len() <= 1 => {
+            director_assignment::repository_inference::cutover_fixture(
+                Path::new(state),
+                assignment,
+                target,
+                Path::new(replacement),
+                Path::new(note),
+                rest.first().map(|arg| arg.as_os_str()),
+            )
+        }
         [poc, cmd, state, assignment, replacement, flag, child]
             if poc == "poc" && cmd == "repository-native" && flag == "--child" =>
         {
@@ -1068,6 +1991,79 @@ fn main() -> std::process::ExitCode {
                 assignment,
                 Path::new(replacement),
                 Some(child),
+            )
+        }
+        [poc, cmd, state, assignment, offer] if poc == "poc" && cmd == "repository-patch" => {
+            director_assignment::repository::rehearse_patch(
+                Path::new(state),
+                assignment,
+                Path::new(offer),
+            )
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [poc, cmd, state, assignment, replacement]
+            if poc == "poc" && cmd == "repository-opaque-inference" =>
+        {
+            director_assignment::repository_inference::opaque_fixture(
+                Path::new(state),
+                assignment,
+                Some(Path::new(replacement)),
+                None,
+            )
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [poc, cmd, state, assignment]
+            if poc == "poc"
+                && (cmd == "repository-observe-opaque" || cmd == "repository-observe-table") =>
+        {
+            director_assignment::repository_inference::opaque_fixture(
+                Path::new(state),
+                assignment,
+                None,
+                None,
+            )
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        [poc, cmd, state, assignment, ceiling]
+            if poc == "poc" && cmd == "repository-observe-reviewed-text" =>
+        {
+            (|| {
+                let limit = ceiling
+                    .to_str()
+                    .ok_or("expected an explicit fixture byte ceiling")?
+                    .parse()?;
+                director_assignment::repository_inference::opaque_fixture(
+                    Path::new(state),
+                    assignment,
+                    None,
+                    Some(limit),
+                )
+            })()
+        }
+        [poc, cmd, state, assignment, rest @ ..]
+            if poc == "poc"
+                && (cmd == "repository-implement-spec" || cmd == "repository-implement-table")
+                && (rest.is_empty() || rest.len() == 1 && rest[0] == "--mismatch") =>
+        {
+            director_assignment::repository_inference::implementation_fixture(
+                Path::new(state),
+                assignment,
+                !rest.is_empty(),
+            )
+        }
+        [poc, cmd, state, assignment, fixture]
+            if poc == "poc" && cmd == "repository-patch-inference" =>
+        {
+            director_assignment::repository_inference::patch_fixture(
+                Path::new(state),
+                assignment,
+                Path::new(fixture),
+            )
+        }
+        [poc, cmd, state, fixture] if poc == "poc" && cmd == "repository-queue-fixture" => {
+            director_assignment::repository_inference::queue_fixture::qualify(
+                Path::new(state),
+                Path::new(fixture),
             )
         }
         [poc, cmd] if poc == "poc" && cmd == "oidc-discovery" => signin::public_discovery(),

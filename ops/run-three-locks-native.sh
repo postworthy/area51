@@ -22,6 +22,7 @@ profiles=$3
 profile=$4
 previous_review=$5
 rules_requests=${6:-3}
+initial_tokens=8192
 [[ $rules_requests == 2 || $rules_requests == 3 ]]
 account=$(grep '^Account ' "$previous_review")
 [[ -n $account ]]
@@ -105,7 +106,7 @@ for row in "${rows[@]}"; do
     read -r id module cell <<< "$row"
     requests=3
     if [[ $module == rules ]]; then requests=$rules_requests; fi
-    args=( "$state" "$id" "$profiles" "$profile" gpt-6.1-sol "$requests" 4096 )
+    args=( "$state" "$id" "$profiles" "$profile" gpt-6.1-sol "$requests" "$initial_tokens" )
     if "$puzzles_terminal_only"; then
         result=0
         review_role "$cell" "$module" "${args[@]}" > "$pilot/$module.diagnostic.log" 2>&1 || result=$?
@@ -122,7 +123,7 @@ for row in "${rows[@]}"; do
     read -r id module cell <<< "$row"
     requests=3
     if [[ $module == rules ]]; then requests=$rules_requests; fi
-    args=( "$state" "$id" "$profiles" "$profile" gpt-6.1-sol "$requests" 4096 )
+    args=( "$state" "$id" "$profiles" "$profile" gpt-6.1-sol "$requests" "$initial_tokens" )
     if "$puzzles_terminal_only"; then
         result=$(< "$pilot/$module.review.exit-status")
         if [[ $result == 0 ]]; then

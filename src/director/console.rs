@@ -45,6 +45,11 @@ pub(super) const HELP: &str = "  /ai [ROUTE MODEL]  Detect signed-in CLIs or sel
   /ai off            Disconnect and forget the saved assistant route
   /ai thinking on|off   Request provider thinking or restore defaults
   /ai help-tools on|off   Toggle public help lookup (on by default for local models)
+  /ai operator PLAN     Preview an exact local assistant action plan
+  /ai operator use PLAN   Authorize that exact private plan now
+  /ai authorize DIGEST    Activate that plan for this local session
+  /ai operator off     Revoke the session's operator grant
+  /ai operator on      Re-enable direct actions in local chat
   /ask TEXT          Send text to the selected assistant
   /new               Start a new Director chat
   /resume [ID]       Browse or load a saved Director chat
@@ -52,7 +57,12 @@ pub(super) const HELP: &str = "  /ai [ROUTE MODEL]  Detect signed-in CLIs or sel
   /ai-paste          Send multiline text after typing /end
   /ai-save FILE      Save the latest complete reply to a new file
   /programs          List Programs, Cells and Assignments
+  /images search NAMESPACE NAME [PAGE]   Find public Docker Hub repositories
+  /images tags REPOSITORY [PAGE]        List public tags
+  /images resolve REPOSITORY:TAG PLATFORM   Inspect the exact platform digest
+  /images review REPOSITORY:TAG PLATFORM    Preview a public pull without approving it
   /program-resources PROGRAM   Read one Program's current resources
+  /tool-needs [EXECUTION]   Read private, non-authorizing worker tool suggestions
   /mission PROGRAM   Read the current private mission note
   /status            Show private Director console status
   /status EXECUTION  Inspect a managed execution
@@ -69,6 +79,12 @@ pub(super) const HELP: &str = "  /ai [ROUTE MODEL]  Detect signed-in CLIs or sel
   /approve CODE      Approve the currently displayed review
   /commission ID     Start the Assignment just approved here
   /job               Inspect this console's latest launch
+  /queue             List durable reviewed repository inference jobs
+  /queue add ID      Queue an exact reviewed recipient approval
+  /queue start ID --accept-provider-usage-without-hard-cap
+                    Queue and dispatch an exact reviewed approval in the background
+  /queue resume      Resume jobs already approved for automatic dispatch
+  /queue cancel ID   Cancel a pending queue job without dispatch
   /stop EXECUTION    Stop an active execution in this Director state
   /help [contractors]   Show commands or the isolated Contractor workflow
   /quit              Close the console";
@@ -314,6 +330,7 @@ pub(crate) fn open_plain_console(directory: Option<&Path>) -> Result<()> {
     let mut front = Plain {
         input: io::stdin().lock(),
         output: io::stdout().lock(),
+        prompt_visible: false,
     };
     writeln!(front.output, "AREA51 | Director console")?;
     writeln!(
@@ -327,29 +344,56 @@ pub(crate) fn open_plain_console(directory: Option<&Path>) -> Result<()> {
 pub(super) enum Submission {
     Command(String),
     Chat(String),
+    Idle,
 }
 
 pub(super) trait Frontend {
-    fn next(&mut self, route: Option<&str>) -> Result<Option<Submission>>;
+    fn next(&mut self, route: Option<&str>, watching: bool) -> Result<Option<Submission>>;
     fn output(&mut self) -> impl ChatOutput;
     fn chat_view(&mut self, view: View) -> Result<()>;
+    fn alert(&mut self, label: String) -> Result<()>;
 }
 
 struct Plain<R, W> {
     input: R,
     output: W,
+    prompt_visible: bool,
 }
 
-impl<R: BufRead, W: Write> Frontend for Plain<R, W> {
-    fn next(&mut self, route: Option<&str>) -> Result<Option<Submission>> {
+impl<R: BufRead + AsFd, W: Write> Frontend for Plain<R, W> {
+    fn next(&mut self, route: Option<&str>, watching: bool) -> Result<Option<Submission>> {
         loop {
             let prompt = if route.is_some() {
                 "director[ai]> "
             } else {
                 "director> "
             };
-            write!(self.output, "{prompt}")?;
-            self.output.flush()?;
+            if !self.prompt_visible {
+                write!(self.output, "{prompt}")?;
+                self.output.flush()?;
+                self.prompt_visible = true;
+            }
+            if watching {
+                use std::os::fd::AsRawFd;
+                let mut fd = libc::pollfd {
+                    fd: self.input.as_fd().as_raw_fd(),
+                    events: libc::POLLIN,
+                    revents: 0,
+                };
+                // SAFETY: fd is valid for the borrowed terminal descriptor and this call has a fixed bound.
+                let ready = unsafe { libc::poll(&mut fd, 1, 250) };
+                if ready == 0 {
+                    return Ok(Some(Submission::Idle));
+                }
+                if ready < 0 {
+                    let error = io::Error::last_os_error();
+                    if error.kind() == io::ErrorKind::Interrupted {
+                        return Ok(Some(Submission::Idle));
+                    }
+                    return Err(error.into());
+                }
+            }
+            self.prompt_visible = false;
             let limit = if route.is_some() {
                 MAX_PROMPT as u64
             } else {
@@ -393,6 +437,13 @@ impl<R: BufRead, W: Write> Frontend for Plain<R, W> {
     }
     fn output(&mut self) -> impl ChatOutput {
         TextOutput(&mut self.output)
+    }
+    fn alert(&mut self, label: String) -> Result<()> {
+        self.prompt_visible = false;
+        writeln!(self.output)?;
+        render_delta(&label, &mut self.output)?;
+        writeln!(self.output)?;
+        Ok(())
     }
     fn chat_view(&mut self, view: View) -> Result<()> {
         match view {
@@ -456,8 +507,40 @@ pub(super) fn run_console(
             Assistant::default()
         }
     };
+    if let Err(error) = assistant.restore_operator(&state, identity) {
+        writeln!(
+            front.output(),
+            "Local operator not resumed: {}",
+            error.to_string().escape_debug()
+        )?;
+    }
     let mut detected = Vec::new();
-    while let Some(submission) = front.next(assistant.route_label().as_deref())? {
+    loop {
+        match assistant.next_operator_alert() {
+            Ok(Some(alert)) => {
+                front.alert(alert.label())?;
+                let mut output = front.output();
+                if let Err(error) = chats.react_to_alert(&mut assistant, &alert, &mut output) {
+                    writeln!(
+                        output,
+                        "Alert remains in the operator inbox. {}",
+                        error.to_string().escape_debug()
+                    )?;
+                }
+            }
+            Ok(None) => (),
+            Err(error) => {
+                front.alert("AREA51 operator watch stopped".into())?;
+                writeln!(front.output(), "{}", error.to_string().escape_debug())?;
+            }
+        }
+        let Some(submission) = front.next(
+            assistant.route_label().as_deref(),
+            assistant.watches_operator(),
+        )?
+        else {
+            break;
+        };
         if let Submission::Command(line) = &submission {
             let line = line.trim();
             if line == "/status" {
@@ -467,8 +550,8 @@ pub(super) fn run_console(
                             .route_label()
                             .unwrap_or_else(|| "Off. No model selected.".into());
                         front.chat_view(View::Status(format!(
-                            "Assistant: {recipient}\nPublic help lookup: {}\nExecution: Synthetic mode. Protected operation disabled.\nVisibility: Director commands and their output stay private.\n\n/ai  Model routes    /programs  Programs and Cells\n/log  Operations Log    /help  Command reference",
-                            assistant.help_status()
+                            "Assistant: {recipient}\nPublic help lookup: {}\nLocal operator: {}\nExecution: Synthetic mode. Protected operation disabled.\nVisibility: Ordinary slash commands stay private. Reviewed operator actions can opt into model-visible results.\n\n/ai  Model routes    /programs  Programs and Cells\n/log  Operations Log    /help  Command reference",
+                            assistant.help_status(), assistant.operator_status()
                         )))?;
                     }
                     Err(error) => writeln!(front.output(), "{}", error.to_string().escape_debug())?,
@@ -493,6 +576,7 @@ pub(super) fn run_console(
         }
         let mut output = front.output();
         let command = match submission {
+            Submission::Idle => continue,
             Submission::Chat(prompt) => {
                 let attempted = (|| -> Result<()> {
                     verify_bound_identity(&state, identity)?;
@@ -545,8 +629,12 @@ pub(super) fn run_console(
                             match verb {
                                 "/ai" if argument.is_empty() => {
                                     assistant.configure(argument, &mut output)?;
+                                    writeln!(output, "Local operator: {}", assistant.operator_status())?;
                                     detected.clear();
                                     detected = Session::report(&mut output)?;
+                                }
+                                "/ai" if argument.starts_with("operator ") || argument.starts_with("authorize ") => {
+                                    assistant.configure_operator(&state, identity, argument, &mut output)?;
                                 }
                                 "/ai" if argument == "use" || argument.starts_with("use ") => {
                                     let client = argument.strip_prefix("use").unwrap_or("").trim();
@@ -578,6 +666,7 @@ pub(super) fn run_console(
                                     }
                                 }
                                 "/ai" if argument == "off" => {
+                                    super::operator::Operator::revoke(&state,identity)?;
                                     assistant_preference::forget(&state, identity)?;
                                     assistant.configure(argument, &mut output)?;
                                     chats.detach();
@@ -594,6 +683,7 @@ pub(super) fn run_console(
                                     replacement.configure(argument, &mut notice)?;
                                     assistant_preference::remember(&state, identity, argument, &replacement)?;
                                     assistant = replacement;
+                                    assistant.restore_operator(&state, identity)?;
                                     chats.detach();
                                     reset_chat_view = true;
                                     output.write_all(&notice)?;
@@ -813,6 +903,69 @@ pub(super) fn run_console(
                                 "Started background Commission for Assignment {assignment}. Enter /job for status."
                             )?;
                         }
+                        "/queue" => {
+                            let action: Vec<_> = argument.split_ascii_whitespace().collect();
+                            with_verified_state(&state, false, |path, current| {
+                                if current != identity {
+                                    return Err(
+                                        "Director identity changed. Reopen the console.".into()
+                                    );
+                                }
+                                match action.as_slice() {
+                                    [] => {
+                                        let jobs = Ledger::open_director_read_only(path)?
+                                            .repository_inference_queue(identity)?;
+                                        if jobs.is_empty() {
+                                            writeln!(
+                                                output,
+                                                "No repository inference jobs are queued or recorded."
+                                            )?;
+                                        }
+                                        for job in jobs {
+                                            writeln!(
+                                                output,
+                                                "Repository inference job {} | Assignment {} | {}",
+                                                job.job, job.assignment, job.state
+                                            )?;
+                                        }
+                                    }
+                                    ["add", id] => {
+                                        let recipient =
+                                            director_assignment::execution_id(OsStr::new(id))?;
+                                        let job = Ledger::open_for_launch(path)?
+                                            .enqueue_repository_inference(identity, recipient)?;
+                                        writeln!(output, "Queued repository inference job {job}.")?;
+                                    }
+                                    ["start", id, director_assignment::repository_inference::ACCEPT_USAGE] => {
+                                        let recipient =
+                                            director_assignment::execution_id(OsStr::new(id))?;
+                                        let job = Ledger::open_for_launch(path)?
+                                            .enqueue_repository_inference_mode(identity, recipient, true)?;
+                                        writeln!(output, "Queued repository inference job {job}.")?;
+                                        director_assignment::repository_inference::start_queue_dispatch(path, identity)?;
+                                    }
+                                    ["resume"] => {
+                                        director_assignment::repository_inference::start_queue_dispatch(path, identity)?;
+                                        writeln!(output, "Resumed previously approved automatic repository dispatch.")?;
+                                    }
+                                    ["cancel", id] => {
+                                        let job =
+                                            director_assignment::execution_id(OsStr::new(id))?;
+                                        Ledger::open_for_launch(path)?
+                                            .cancel_queued_repository_inference(identity, job)?;
+                                        writeln!(
+                                            output,
+                                            "Cancelled queue job {job} before dispatch."
+                                        )?;
+                                    }
+                                    _ => return Err(
+                                        "Use /queue, /queue add APPROVAL, /queue cancel JOB, /queue resume, or /queue start APPROVAL --accept-provider-usage-without-hard-cap."
+                                            .into(),
+                                    ),
+                                }
+                                Ok(())
+                            })?;
+                        }
                         "/job" if argument.is_empty() => {
                             with_verified_state(&state, false, |path, current| {
                                 if current != identity {
@@ -834,6 +987,24 @@ pub(super) fn run_console(
                                 director_assignment::execution_id(OsStr::new(argument))?;
                             director_assignment::stop_verified(&state, execution, Some(identity))?;
                             writeln!(output, "Stop requested for managed execution {execution}.")?;
+                        }
+                        "/images" => {
+                            let tokens: Vec<_> = argument.split_whitespace().collect();
+                            let (operation, args) = tokens.split_first().ok_or(
+                                "Use /images search, tags, resolve, or review. See /help.",
+                            )?;
+                            with_verified_state(&state, false, |_, current| {
+                                if current != identity {
+                                    return Err(
+                                        "Director identity changed. Reopen the console.".into()
+                                    );
+                                }
+                                Ok(())
+                            })?;
+                            let mut value = Vec::new();
+                            crate::oci_registry::Discovery::parse(operation, args)?
+                                .write(&state, &mut value)?;
+                            write_inert_text(&mut output, std::str::from_utf8(&value)?)?;
                         }
                         _ => {
                             let latest = if verb == "/assembly-result" && argument.is_empty() {
@@ -956,6 +1127,23 @@ fn write_view(
                 Ledger::open_read_only(path)?.write_organization(output)?;
             } else {
                 writeln!(output, "No Programs have been created.")?;
+            }
+        }
+        ("/tool-needs", value) => {
+            let execution = if value.is_empty() {
+                None
+            } else {
+                Some(director_assignment::execution_id(OsStr::new(value))?)
+            };
+            let mut private = Vec::new();
+            if Ledger::director_catalog_exists(path)? {
+                Ledger::open_director_read_only(path)?
+                    .write_catalog_needs(execution, &mut private)?;
+            }
+            if private.is_empty() {
+                writeln!(output, "No recorded tool suggestions.")?;
+            } else {
+                write_inert_text(output, std::str::from_utf8(&private)?)?;
             }
         }
         ("/status", value) if !value.is_empty() => {

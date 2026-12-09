@@ -19,7 +19,7 @@ pub(crate) fn collected(ids: &[&str]) -> String {
 fn section(id: &str) -> Option<&'static (&'static str, &'static str, &'static str)> {
     SECTIONS
         .iter()
-        .find(|(key, _, _)| key.eq_ignore_ascii_case(id))
+        .find(|(key, _, _)| !key.starts_with("legacy-") && key.eq_ignore_ascii_case(id))
 }
 
 pub(crate) fn manual(id: &str, part: usize) -> String {
@@ -88,6 +88,7 @@ pub(crate) fn search(query: &str) -> String {
     results.extend(
         SECTIONS
             .iter()
+            .filter(|(id, _, _)| !id.starts_with("legacy-"))
             .map(|&(id, title, body)| (score(title, body), "manual", id, title)),
     );
     results.sort_by_key(|&(score, ..)| std::cmp::Reverse(score));
@@ -98,7 +99,9 @@ pub(crate) fn search(query: &str) -> String {
     if result.is_empty() {
         "No matches in the shipped public documentation. Try a shorter keyword.".into()
     } else {
-        format!("Use the ID as the lookup key. Read the matching skill first.\n{result}")
+        format!(
+            "Use the listed kind as the action and the exact ID as the key. A manual result uses action manual, not skill.\n{result}"
+        )
     }
 }
 
@@ -169,5 +172,35 @@ mod tests {
         );
         assert!(manual("../../anything", 1).contains("No manual section"));
         assert!(command("/help").contains("/help [contractors]"));
+    }
+
+    #[test]
+    fn clean_room_discovery_prefers_the_generic_shared_workflow() {
+        let hits = search("clean-room workflow");
+        assert!(
+            hits.lines()
+                .next()
+                .unwrap()
+                .contains("action manual, not skill")
+        );
+        assert!(
+            hits.lines()
+                .nth(1)
+                .unwrap()
+                .starts_with("manual, ID: clean-room-workflow-in-shared-oci-hangars"),
+            "{hits}"
+        );
+        let shared = manual("clean-room-workflow-in-shared-oci-hangars", 1);
+        assert!(shared.contains("ordinary Assignments in separate Cells"));
+        assert!(
+            shared.contains("No plan file") || shared.contains("do not need to supply a plan file")
+        );
+        assert!(!shared.contains("reference-prepare-observe-preview"));
+        let legacy = manual("legacy-research-provisioning-compatibility", 1);
+        assert!(legacy.contains("No manual section"));
+        assert!(
+            !search("legacy research provisioning")
+                .contains("legacy-research-provisioning-compatibility")
+        );
     }
 }

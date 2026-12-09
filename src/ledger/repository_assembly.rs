@@ -4,7 +4,7 @@ use std::path::Path;
 
 use area51::{
     agent::MAX_ARTIFACT_BYTES,
-    repository_assembly::RepositoryAssembly,
+    repository_assembly::{MAX_CARGO_LOCK_BYTES, OfflineCargoPins, RepositoryAssembly},
     repository_capsule::RepositoryPath,
     repository_oracle::{MAX_ORACLE_STDOUT_BYTES, OracleCase},
     source_bundle::NamedSourceRevision,
@@ -16,8 +16,8 @@ use sha2::{Digest, Sha256};
 
 use super::{
     DIRECTOR_APPLICATION_ID, Ledger, Scope, assignment::require_deadline, pragma,
-    repository_artifact::read_repository_artifact, require_catalog_origin,
-    source_bundle::load_revision,
+    repository_artifact::read_repository_artifact, repository_patch::read_published_batch,
+    require_catalog_origin, source_bundle::load_revision,
 };
 use crate::{
     Result,
@@ -84,6 +84,28 @@ CREATE TRIGGER IF NOT EXISTS repository_assembly_run_terminal_immutable
 
 const MAX_REVIEW: usize = 65536;
 
+pub(super) const OFFLINE_CARGO_SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS repository_assembly_cargo_results (
+    run INTEGER PRIMARY KEY REFERENCES repository_assembly_runs(id),
+    digest BLOB NOT NULL CHECK(length(digest)=32),
+    contents BLOB NOT NULL CHECK(length(contents) BETWEEN 1 AND 65536)
+) STRICT;
+CREATE TRIGGER IF NOT EXISTS repository_assembly_cargo_requires_terminal
+    BEFORE INSERT ON repository_assembly_cargo_results
+    WHEN NOT EXISTS (
+      SELECT 1 FROM repository_assembly_runs AS r
+      JOIN repository_assembly_approvals AS a ON a.id = r.approval
+      WHERE r.id = NEW.run AND r.outcome = 'aborted'
+        AND r.finished_at IS NOT NULL AND r.phase = 2 AND r.receipt_digest = a.plan_digest)
+    BEGIN SELECT RAISE(ABORT, 'offline Cargo requires a confirmed terminal run'); END;
+CREATE TRIGGER IF NOT EXISTS repository_assembly_cargo_fixed
+    BEFORE UPDATE ON repository_assembly_cargo_results
+    BEGIN SELECT RAISE(ABORT, 'offline Cargo receipt is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS repository_assembly_cargo_retained
+    BEFORE DELETE ON repository_assembly_cargo_results
+    BEGIN SELECT RAISE(ABORT, 'offline Cargo receipt is retained'); END;
+";
+
 // Keep the v49 run checks unchanged. An independent result is authoritative
 // only in this immutable sidecar, written atomically with base-run termination.
 // The base's aborted marker alone can never be read as a passing test.
@@ -123,6 +145,8 @@ pub(crate) struct RepositoryAssemblyIntent {
     pub(crate) entry: RepositoryPath,
     pub(crate) inputs: Vec<RepositoryAssemblyInput>,
     pub(crate) oracle: Option<OracleCase>,
+    pub(crate) python_check: bool,
+    pub(crate) offline_cargo: Option<OfflineCargoPins>,
 }
 
 pub(crate) struct RepositoryAssemblyInput {
@@ -136,6 +160,9 @@ pub(crate) enum RepositoryAssemblyOrigin {
         target: NamedSourceRevision,
     },
     Artifact {
+        execution: i64,
+    },
+    PatchArtifact {
         execution: i64,
     },
 }
@@ -237,18 +264,27 @@ impl Ledger {
             Option<String>,
             Option<Vec<u8>>,
             Option<(String, OracleEvidence)>,
+            Option<([u8; 32], Vec<u8>)>,
         );
         let row: Option<RunRow> = self
             .0
             .query_row(
                 "SELECT run.outcome, run.diagnostic, oracle.outcome, oracle.stdout_sha256,
-                        oracle.stdout_len, oracle.exit_code, oracle.stderr_empty
+                        oracle.stdout_len, oracle.exit_code, oracle.stderr_empty,
+                        cargo.digest, cargo.contents
                  FROM repository_assembly_runs AS run
              JOIN repository_assembly_approvals AS review ON review.id = run.approval
              LEFT JOIN repository_assembly_oracle_results AS oracle ON oracle.run = run.id
+             LEFT JOIN repository_assembly_cargo_results AS cargo ON cargo.run = run.id
              WHERE run.id = ?1 AND review.director = ?2
-               AND (run.diagnostic IS NULL OR length(run.diagnostic) BETWEEN 1 AND ?3)",
-                params![run, director, MAX_ARTIFACT_BYTES as i64],
+               AND (run.diagnostic IS NULL OR length(run.diagnostic) BETWEEN 1 AND ?3)
+               AND (cargo.contents IS NULL OR length(cargo.contents) BETWEEN 1 AND ?4)",
+                params![
+                    run,
+                    director,
+                    MAX_ARTIFACT_BYTES as i64,
+                    MAX_CARGO_LOCK_BYTES as i64
+                ],
                 |row| {
                     let outcome: Option<String> = row.get(2)?;
                     let oracle = if let Some(outcome) = outcome {
@@ -264,11 +300,27 @@ impl Ledger {
                     } else {
                         None
                     };
-                    Ok((row.get(0)?, row.get(1)?, oracle))
+                    let cargo = match row.get::<_, Option<[u8; 32]>>(7)? {
+                        Some(digest) => Some((digest, row.get(8)?)),
+                        None => None,
+                    };
+                    Ok((row.get(0)?, row.get(1)?, oracle, cargo))
                 },
             )
             .optional()?;
-        row.map(|(outcome, diagnostic, oracle)| {
+        row.map(|(outcome, diagnostic, oracle, cargo)| {
+            if let Some((digest, lock)) = cargo {
+                if outcome.as_deref() != Some("aborted")
+                    || diagnostic.is_some()
+                    || oracle.is_some()
+                    || <[u8; 32]>::from(Sha256::digest(&lock)) != digest
+                {
+                    return Err("invalid recorded offline Cargo result".into());
+                }
+                return Ok(RepositoryAssemblyResult::Finished(
+                    RepositoryAssemblyOutcome::OfflineCargoPass(lock),
+                ));
+            }
             let result = match (outcome.as_deref(), diagnostic, oracle) {
                 (None, None, None) => RepositoryAssemblyResult::Pending,
                 (Some("reported-pass"), None, None) => {
@@ -513,8 +565,19 @@ impl RepositoryAssemblyAuthority for LedgerRepositoryAssemblyAuthority<'_> {
             }
             _ => None,
         };
+        let cargo = match (self.intent.offline_cargo, outcome) {
+            (Some(pins), RepositoryAssemblyOutcome::OfflineCargoPass(lock))
+                if (1..=MAX_CARGO_LOCK_BYTES).contains(&lock.len())
+                    && <[u8; 32]>::from(Sha256::digest(lock)) == pins.expected_lock_sha256 =>
+            {
+                Some((pins.expected_lock_sha256, lock))
+            }
+            _ => None,
+        };
         let report = match outcome {
-            RepositoryAssemblyOutcome::ReportedPass if self.intent.oracle.is_none() => {
+            RepositoryAssemblyOutcome::ReportedPass
+                if self.intent.oracle.is_none() && self.intent.offline_cargo.is_none() =>
+            {
                 Some(("reported-pass", None))
             }
             RepositoryAssemblyOutcome::ReportedFailure(bytes)
@@ -522,7 +585,7 @@ impl RepositoryAssemblyAuthority for LedgerRepositoryAssemblyAuthority<'_> {
             {
                 Some(("reported-failure", Some(bytes.as_slice())))
             }
-            _ if oracle.is_some() => Some(("aborted", None)),
+            _ if oracle.is_some() || cargo.is_some() => Some(("aborted", None)),
             _ => None,
         };
         let mut released = false;
@@ -552,6 +615,12 @@ impl RepositoryAssemblyAuthority for LedgerRepositoryAssemblyAuthority<'_> {
                         evidence.exit_code,
                         evidence.stderr_empty
                     ],
+                )?;
+            }
+            if released && let Some((digest, lock)) = cargo {
+                tx.execute(
+                    "INSERT INTO repository_assembly_cargo_results (run, digest, contents) VALUES (?1,?2,?3)",
+                    params![run, digest, lock],
                 )?;
             }
         }
@@ -623,26 +692,63 @@ fn candidate(
 ) -> Result<RepositoryAssemblyCandidate> {
     require_director(connection, intent.director)?;
     require_deadline(connection, Some(intent.expires_at))?;
-    if intent.nonce == [0; 16] || !(1..=8).contains(&intent.inputs.len()) {
+    let maximum = if intent.offline_cargo.is_some() || intent.python_check {
+        area51::repository_capsule::MAX_PATCH_INPUTS
+    } else {
+        8
+    };
+    if intent.nonce == [0; 16] || !(1..=maximum).contains(&intent.inputs.len()) {
         return Err("Repository Assembly requires a fresh review nonce and bounded inputs".into());
+    }
+    if intent.offline_cargo.is_some() {
+        if intent.oracle.is_some() || intent.python_check || intent.entry.as_str() != "Cargo.toml" {
+            return Err("offline Cargo requires an exclusive Cargo.toml recipe".into());
+        }
+        let mut selected = None;
+        for input in &intent.inputs {
+            let RepositoryAssemblyOrigin::Source { cell, .. } = &input.origin else {
+                return Err("offline Cargo requires vetted immutable source revisions".into());
+            };
+            if selected.is_some_and(|scope| scope != cell) {
+                return Err("offline Cargo inputs must be reviewed from the same Cell".into());
+            }
+            selected = Some(cell);
+        }
     }
     let mut materials = Vec::with_capacity(intent.inputs.len());
     let mut evidence = Vec::with_capacity(intent.inputs.len());
     let mut accepted = false;
     for input in &intent.inputs {
-        let (bytes, origin) = material(connection, &intent.program, input)?;
-        accepted |= matches!(input.origin, RepositoryAssemblyOrigin::Artifact { .. });
+        let (bytes, origin) = material(connection, intent, input)?;
+        accepted |= matches!(
+            input.origin,
+            RepositoryAssemblyOrigin::Artifact { .. }
+                | RepositoryAssemblyOrigin::PatchArtifact { .. }
+        );
         evidence.push(json!({ "path": input.path.as_str(), "origin": origin }));
         materials.push((input.path.clone(), bytes));
     }
-    if !accepted {
+    if !accepted && intent.offline_cargo.is_none() {
         return Err("Repository Assembly requires an accepted repository artifact".into());
     }
-    let plan = match &intent.oracle {
-        Some(case) => {
-            RepositoryAssembly::new_oracle(intent.entry.clone(), materials, case.clone())?
+    let plan = if let Some(pins) = intent.offline_cargo {
+        RepositoryAssembly::new_offline_cargo(materials, pins)?
+    } else if intent.python_check {
+        RepositoryAssembly::new_python_check(
+            intent.entry.clone(),
+            materials,
+            intent
+                .oracle
+                .clone()
+                .ok_or("missing reviewed Python observation")?,
+        )?
+    } else {
+        match &intent.oracle {
+            Some(case) => {
+                RepositoryAssembly::new_oracle(intent.entry.clone(), materials, case.clone())?
+            }
+            None => RepositoryAssembly::new(intent.entry.clone(), materials)?,
         }
-        None => RepositoryAssembly::new(intent.entry.clone(), materials)?,
     };
     let plan_digest: [u8; 32] = Sha256::digest(plan.encode()?).into();
     let mut rendered = json!({
@@ -660,9 +766,15 @@ fn candidate(
         "inputs": evidence
     });
     if let Some(case) = plan.oracle_case() {
-        rendered["recipe"] = json!(
-            "rustc --edition=2024 static binary and one reviewed Oracle case in a synthetic compiler VM"
-        );
+        rendered["recipe"] = if plan.is_python_check() {
+            rendered["publication"] =
+                json!("Existing artifact publication is unchanged by this independent check.");
+            json!("CPython 3.13.18 -I -S -B and one reviewed check in a synthetic compiler VM")
+        } else {
+            json!(
+                "rustc --edition=2024 static binary and one reviewed Oracle case in a synthetic compiler VM"
+            )
+        };
         rendered["oracle"] = json!({
             "argv_escaped": case.argv().iter().map(|arg| arg.chars().flat_map(char::escape_default).collect::<String>()).collect::<Vec<_>>(),
             "stdin_base64": STANDARD.encode(case.stdin()),
@@ -672,6 +784,17 @@ fn candidate(
             "expected_stdout_bytes": case.stdout_len(),
             "expected_exit": case.exit_code(),
             "expected_stderr": "empty"
+        });
+    }
+    if let Some(pins) = plan.offline_cargo_pins() {
+        rendered["recipe"] = json!(
+            "cargo generate-lockfile --offline followed by cargo test --frozen --lib in a synthetic compiler VM"
+        );
+        rendered["offline_cargo"] = json!({
+            "vendor_sha256": digest_hex(&pins.vendor_sha256),
+            "expected_lock_sha256": digest_hex(&pins.expected_lock_sha256),
+            "network": "denied",
+            "cargo_home": "fresh"
         });
     }
     let mut review = serde_json::to_vec_pretty(&rendered)?;
@@ -688,9 +811,10 @@ fn candidate(
 
 fn material(
     connection: &Connection,
-    program: &str,
+    intent: &RepositoryAssemblyIntent,
     input: &RepositoryAssemblyInput,
 ) -> Result<(Vec<u8>, Value)> {
+    let program = intent.program.as_str();
     match &input.origin {
         RepositoryAssemblyOrigin::Source { cell, target } => {
             let selected = load_revision(
@@ -749,6 +873,28 @@ fn material(
                     "cell": producer_cell, "revision": output.revision(),
                     "base_sha256": digest_hex(output.base_sha256()), "sha256": digest_hex(&artifact.digest),
                     "restrictions": restrictions
+                }),
+            ))
+        }
+        RepositoryAssemblyOrigin::PatchArtifact { execution } => {
+            if !intent.python_check {
+                return Err("this Assembly recipe does not accept a patch artifact".into());
+            }
+            let batch = read_published_batch(connection, intent.director, *execution)?;
+            if batch.scope.program != program {
+                return Err("published patch is outside the exact Assembly Program".into());
+            }
+            let file = batch
+                .files
+                .into_iter()
+                .find(|file| file.path == input.path)
+                .ok_or("published patch does not have the exact reviewed path")?;
+            Ok((
+                file.contents,
+                json!({
+                    "kind":"published-patch-artifact", "execution":execution, "assignment":batch.assignment,
+                    "program":program, "cell":batch.scope.cell, "manifest_sha256":digest_hex(&batch.manifest),
+                    "revision":file.revision, "sha256":digest_hex(&file.digest)
                 }),
             ))
         }
@@ -817,6 +963,8 @@ mod tests {
             compiler_overlay: [4; 32],
             entry: entry.clone(),
             oracle: None,
+            python_check: false,
+            offline_cargo: None,
             inputs: vec![
                 RepositoryAssemblyInput {
                     path: entry,

@@ -1,5 +1,8 @@
 //! Runs the pinned app-server through a guest-loopback bridge to the Director broker.
 
+#[path = "contractor_environment.rs"]
+pub(super) mod environment;
+
 use std::{
     fs,
     io::{self, BufRead, BufReader, Read, Write},
@@ -10,12 +13,13 @@ use std::{
     },
     path::Path,
     process::{Child, Command, Stdio},
+    sync::Mutex,
     thread,
     time::{Duration, Instant},
 };
 
 use area51::protocol::{self as p, *};
-use area51::{agent::MAX_ARTIFACT_BYTES, capsule::TaskCapsule};
+use area51::{agent::MAX_ARTIFACT_BYTES, capsule::TaskCapsule, contractor_tool_result::ProbeKind};
 use serde_json::{Value, json};
 
 const ROOT: &str = "/dev/shm/area51-contractor";
@@ -33,9 +37,18 @@ impl Drop for Server {
 
 pub fn run(
     broker: &mut (impl Read + Write + Send),
-    delegation_probe: bool,
+    mode: u8,
     capsule: Option<TaskCapsule>,
 ) -> io::Result<String> {
+    let use_environment = mode == CONTRACTOR_ENVIRONMENT_RUN;
+    let probe = capsule.as_ref().map_or(ProbeKind::Checksum, |task| {
+        ProbeKind::from_brief(task.brief())
+    });
+    if use_environment && !cfg!(any(target_arch = "x86_64", target_arch = "aarch64")) {
+        return Err(invalid(
+            "shared Contractor environment fixture is unavailable",
+        ));
+    }
     let root = Path::new(ROOT);
     let codex_home = root.join(".codex");
     fs::DirBuilder::new().mode(0o700).create(root)?;
@@ -104,23 +117,21 @@ pub fn run(
         let _ = stderr.take(1024).read_to_end(&mut buffer);
         String::from_utf8_lossy(&buffer).into_owned()
     });
+    let broker = Mutex::new(broker);
     thread::scope(|scope| {
         let provider = scope.spawn(|| {
             inference_bridge(
-                listener,
-                broker,
-                delegation_probe,
-                &prompt,
-                &request,
-                structured,
+                listener, &broker, mode, &prompt, &request, structured, probe,
             )
         });
         let result = exercise_protocol(
             input,
             BufReader::new(output),
-            delegation_probe,
+            mode,
             &prompt,
             structured,
+            probe,
+            |arguments| environment::invoke_case(&broker, arguments, probe),
         );
         drop(child);
         let diagnostics = diagnostics.join().unwrap_or_default();
@@ -154,22 +165,27 @@ fn require_no_persisted_history_or_auth(home: &Path) -> io::Result<()> {
 fn exercise_protocol(
     mut input: impl Write,
     mut output: impl BufRead,
-    delegation_probe: bool,
+    mode: u8,
     prompt: &str,
     structured: bool,
+    probe: ProbeKind,
+    invoke: impl FnOnce(&Value) -> io::Result<String>,
 ) -> io::Result<String> {
-    send(
-        &mut input,
-        json!({"id":0,"method":"initialize","params":{"clientInfo":{"name":"area51","version":"0.1.0"}}}),
-    )?;
+    let use_environment = mode == CONTRACTOR_ENVIRONMENT_RUN;
+    let mut initialize = json!({"id":0,"method":"initialize","params":{"clientInfo":{"name":"area51","version":"0.1.0"}}});
+    if use_environment {
+        initialize["params"]["capabilities"] = json!({"experimentalApi":true});
+    }
+    send(&mut input, initialize)?;
     response(&mut output, 0)?;
     send(&mut input, json!({"method":"initialized"}))?;
-    send(
-        &mut input,
-        json!({"id":1,"method":"thread/start","params":{
-            "cwd":ROOT,"model":CONTRACTOR_MODEL,"approvalPolicy":"never","sandbox":"read-only","ephemeral":true
-        }}),
-    )?;
+    let mut start = json!({"id":1,"method":"thread/start","params":{
+        "cwd":ROOT,"model":CONTRACTOR_MODEL,"approvalPolicy":"never","sandbox":"read-only","ephemeral":true
+    }});
+    if use_environment {
+        start["params"]["dynamicTools"] = json!([environment::tool_spec_for(probe)]);
+    }
+    send(&mut input, start)?;
     let thread = response(&mut output, 1)?;
     let thread_id = thread["thread"]["id"]
         .as_str()
@@ -188,8 +204,24 @@ fn exercise_protocol(
         .filter(|value| !value.is_empty() && value.len() <= 128)
         .ok_or_else(|| invalid("app-server did not return a bounded turn ID"))?;
     let mut message = None;
+    let mut invoke = use_environment.then_some(invoke);
     for _ in 0..128 {
         let event = read_rpc(&mut output)?;
+        if use_environment && event["method"] == "item/tool/call" {
+            let args = environment::callback(&event, thread_id, turn_id)?;
+            let receipt = invoke
+                .take()
+                .ok_or_else(|| invalid("replayed Contractor tool request"))?(
+                args
+            )?;
+            send(
+                &mut input,
+                json!({"id":event["id"],"result":{
+                    "success":true,"contentItems":[{"type":"inputText","text":receipt}]
+                }}),
+            )?;
+            continue;
+        }
         reject_callback(&event)?;
         let params = &event["params"];
         if params["item"]["type"] == "collabAgentToolCall"
@@ -212,7 +244,7 @@ fn exercise_protocol(
             }
             Some("turn/completed") if params["turn"]["id"] == turn_id => {
                 if params["turn"]["status"] != "completed" {
-                    if delegation_probe
+                    if mode == CONTRACTOR_PROBE_DELEGATION
                         && params["turn"]["status"] == "failed"
                         && params["turn"]["error"]["message"]
                             .as_str()
@@ -224,6 +256,9 @@ fn exercise_protocol(
                         "app-server turn failed: {}",
                         params["turn"]["error"]
                     )));
+                }
+                if invoke.is_some() {
+                    return Err(invalid("Contractor did not request its reviewed tool"));
                 }
                 return message
                     .filter(|text| structured || text == CONTRACTOR_RESULT)
@@ -274,11 +309,12 @@ fn response(output: &mut impl BufRead, id: u64) -> io::Result<Value> {
 
 fn inference_bridge(
     listener: TcpListener,
-    mut broker: impl Read + Write,
-    delegation_probe: bool,
+    broker: &Mutex<impl Read + Write>,
+    mode: u8,
     prompt: &str,
     approved_request: &[u8],
     structured: bool,
+    probe: ProbeKind,
 ) -> io::Result<()> {
     let mut socket = accept_request(&listener, Duration::from_secs(20))?;
     let authority = listener.local_addr()?.to_string();
@@ -292,17 +328,50 @@ fn inference_bridge(
             "contractor request omitted the approved artifact schema",
         ));
     }
-    broker.write_all(&[CONTRACTOR_INFER])?;
-    p::write_bounded_bytes(&mut broker, approved_request)?;
+    if mode == CONTRACTOR_ENVIRONMENT_RUN {
+        environment::require_advertised(&request, probe)?;
+    }
+    {
+        let mut wire = broker
+            .lock()
+            .map_err(|_| invalid("Contractor bridge stopped"))?;
+        wire.write_all(&[CONTRACTOR_INFER])?;
+        p::write_bounded_bytes(&mut *wire, approved_request)?;
+        relay_stream(&mut socket, &mut *wire)?;
+    }
+    drop(socket);
+    if mode == CONTRACTOR_PROBE_DELEGATION {
+        let mut follow_up = accept_request(&listener, Duration::from_secs(4))?;
+        let request = read_provider_request(BufReader::new(&follow_up), &authority)?;
+        verify_spawn_denial(&request)?;
+        follow_up.write_all(
+            b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        )?;
+    } else if mode == CONTRACTOR_ENVIRONMENT_RUN {
+        let mut follow_up = accept_request(&listener, Duration::from_secs(12))?;
+        let request = read_provider_request(BufReader::new(&follow_up), &authority)?;
+        validate_prompt(&request, prompt)?;
+        let result = environment::require_follow_up(&request, probe)?;
+        let mut wire = broker
+            .lock()
+            .map_err(|_| invalid("Contractor bridge stopped"))?;
+        wire.write_all(&[CONTRACTOR_ENVIRONMENT_CONTINUE])?;
+        p::write_bounded_bytes(&mut *wire, &serde_json::to_vec(&result)?)?;
+        relay_stream(&mut follow_up, &mut *wire)?;
+    }
+    Ok(())
+}
+
+fn relay_stream(socket: &mut TcpStream, broker: &mut impl Read) -> io::Result<()> {
     write!(
         socket,
         "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n"
     )?;
     let mut delivered = 0;
     loop {
-        match p::read(&mut broker)? {
+        match p::read(broker)? {
             [CONTRACTOR_STREAM] => {
-                let bytes = p::read_bounded_bytes(&mut broker)?;
+                let bytes = p::read_bounded_bytes(broker)?;
                 delivered += bytes.len();
                 if delivered > CONTRACTOR_STREAM_BYTES {
                     return Err(invalid("contractor stream exceeded its byte limit"));
@@ -312,15 +381,6 @@ fn inference_bridge(
             [CONTRACTOR_STREAM_END] if delivered > 0 => break,
             _ => return Err(invalid("invalid contractor stream opcode")),
         }
-    }
-    drop(socket);
-    if delegation_probe {
-        let mut follow_up = accept_request(&listener, Duration::from_secs(4))?;
-        let request = read_provider_request(BufReader::new(&follow_up), &authority)?;
-        verify_spawn_denial(&request)?;
-        follow_up.write_all(
-            b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-        )?;
     }
     Ok(())
 }

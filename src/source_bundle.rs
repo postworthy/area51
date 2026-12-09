@@ -5,6 +5,9 @@ use std::io::{self, Read, Write};
 use crate::{agent::MAX_ARTIFACT_BYTES, protocol};
 
 pub const MAX_BUNDLE_FILES: usize = 4;
+pub const MAX_CHECKOUT_FILES: usize = 32;
+pub const MAX_REPOSITORY_SOURCE_BYTES: usize = 2 * 1024 * 1024;
+pub const MAX_CHECKOUT_STAGED_BYTES: usize = 8 * 1024 * 1024;
 const MAX_NAME_BYTES: usize = 64;
 pub const MAX_SOURCE_SEARCH_LITERAL: usize = 128;
 pub const MAX_SOURCE_SEARCH_MATCHES: usize = 16;
@@ -36,7 +39,7 @@ pub fn search_literal_lines(body: &[u8], literal: &str) -> Option<SourceMatches>
         truncated: matches.next().is_some(),
     })
 }
-const MAX_BUNDLE_BYTES: usize = 8192;
+pub const MAX_BUNDLE_BYTES: usize = 8192;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct NamedSourceRevision {
@@ -99,6 +102,51 @@ pub fn validate(entries: &[SourceEntry<'_>]) -> io::Result<()> {
     if !(1..=MAX_BUNDLE_FILES).contains(&entries.len()) {
         return Err(invalid("source bundle must contain one to four files"));
     }
+    validate_material(entries, MAX_ARTIFACT_BYTES, MAX_BUNDLE_BYTES)
+}
+
+/// Checkout publication is not a worker grant. An operator can prepare more
+/// named revisions for separate Assignments than one broker bundle can carry.
+pub fn validate_checkout(entries: &[SourceEntry<'_>]) -> io::Result<()> {
+    if !(1..=MAX_CHECKOUT_FILES).contains(&entries.len()) {
+        return Err(invalid("checkout exceeds its publication file ceiling"));
+    }
+    validate_material(
+        entries,
+        MAX_REPOSITORY_SOURCE_BYTES,
+        MAX_CHECKOUT_STAGED_BYTES,
+    )
+}
+
+pub fn validate_repository(entries: &[SourceEntry<'_>]) -> io::Result<()> {
+    if !(1..=MAX_BUNDLE_FILES).contains(&entries.len()) {
+        return Err(invalid(
+            "repository Assignment requires one to four granted input paths",
+        ));
+    }
+    validate_material(
+        entries,
+        MAX_REPOSITORY_SOURCE_BYTES,
+        MAX_CHECKOUT_STAGED_BYTES,
+    )
+}
+
+pub fn validate_patch_sources(entries: &[SourceEntry<'_>]) -> io::Result<()> {
+    if !(1..=crate::repository_capsule::MAX_PATCH_INPUTS).contains(&entries.len()) {
+        return Err(invalid("atomic patch source count exceeds its bound"));
+    }
+    validate_material(
+        entries,
+        MAX_REPOSITORY_SOURCE_BYTES,
+        MAX_CHECKOUT_STAGED_BYTES,
+    )
+}
+
+fn validate_material(
+    entries: &[SourceEntry<'_>],
+    file_bytes: usize,
+    max_bytes: usize,
+) -> io::Result<()> {
     if entries
         .windows(2)
         .any(|pair| pair[0].0.name() >= pair[1].0.name())
@@ -107,8 +155,8 @@ pub fn validate(entries: &[SourceEntry<'_>]) -> io::Result<()> {
     }
     if entries
         .iter()
-        .any(|entry| !(1..=MAX_ARTIFACT_BYTES).contains(&entry.1.len()))
-        || entries.iter().map(|entry| entry.1.len()).sum::<usize>() > MAX_BUNDLE_BYTES
+        .any(|entry| !(1..=file_bytes).contains(&entry.1.len()))
+        || entries.iter().map(|entry| entry.1.len()).sum::<usize>() > max_bytes
     {
         return Err(invalid("source bundle exceeds its source byte bounds"));
     }

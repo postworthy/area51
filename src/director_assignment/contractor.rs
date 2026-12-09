@@ -5,6 +5,24 @@ pub(crate) use recipient::{
     draft as live_draft, fixture as inference_fixture, live,
     request_limit_fixture as inference_request_limit_fixture,
 };
+#[cfg(any(
+    all(target_os = "linux", target_arch = "x86_64"),
+    all(target_os = "macos", target_arch = "aarch64")
+))]
+pub(crate) use recipient::{tool_assignment, tool_draft, tool_recipient};
+
+pub(crate) fn revoke_tool_recipient(
+    state: &std::path::Path,
+    id: &std::ffi::OsStr,
+) -> crate::Result<()> {
+    let id = super::execution_id(id)?;
+    super::with_verified_state(state, true, |path, director| {
+        crate::ledger::Ledger::open_for_launch(path)?
+            .revoke_contractor_checksum_recipient(director, id)
+    })?;
+    println!("Revoked Contractor result recipient {id}. Prior disclosures are retained.");
+    Ok(())
+}
 
 use std::{
     ffi::OsStr,
@@ -131,9 +149,90 @@ fn with_launch(
             },
             codex: &codex,
             review: &review,
+            oci_review: None,
         },
         ledger,
     )
+}
+
+#[cfg(any(
+    all(target_os = "linux", target_arch = "x86_64"),
+    all(target_os = "macos", target_arch = "aarch64")
+))]
+pub(crate) fn oci(
+    state: &Path,
+    assignment: &OsStr,
+    catalog: &OsStr,
+    mode: &str,
+    file: Option<&Path>,
+) -> Result<()> {
+    let assignment = assignment_id(assignment)?;
+    let catalog =
+        crate::oci_catalog::hash_arg(catalog.to_str().ok_or("invalid OCI review digest")?)?;
+    let installation = conformance::installed_native()?;
+    let (codex, payload) = conformance::installed_contractor(&installation)?;
+    let authority = crate::director::VerifiedStateLease::acquire(state, mode == "approve")?;
+    let director = authority.identity;
+    let ledger = if mode == "preview" {
+        Ledger::open_director_read_only(&authority.path)?
+    } else {
+        Ledger::open_for_launch(&authority.path)?
+    };
+    let (approved, mut exact) =
+        checked_review(&ledger, assignment, director, &installation, payload)?;
+    exact = exact.replacen(
+        "Fixed host loopback fixture | one request per execution | structured artifact only",
+        "Fixed host loopback fixture | reviewed seed and one checksum continuation | structured artifact only",
+        1,
+    );
+    let scope = Scope {
+        program: approved.scope.program.as_str(),
+        cell: approved.scope.cell.as_str(),
+    };
+    let backing = crate::oci_catalog::authorize(&authority, scope, catalog)?;
+    use std::fmt::Write as _;
+    writeln!(
+        exact,
+        "Read-only shared OCI environment | synthetic Codex fixture only\nCatalog review SHA-256 {}\nImage manifest {}\nBacking SHA-256 {} | bytes {} | expires {}\nBounded tool checksum.sha256 | one activation on the current execution | fixed input SHA-256 {}\nTwo fixed loopback fixture requests. No host credentials, external model recipient, OCI installer, or live tool bridge.",
+        crate::package_release::digest_hex(&catalog),
+        backing.manifest,
+        crate::package_release::digest_hex(&backing.pin.sha256),
+        backing.pin.bytes,
+        backing.gate.expires_at,
+        crate::package_release::digest_hex(&Sha256::digest(protocol::CONTRACTOR_ENVIRONMENT_INPUT)),
+    )?;
+    let review = Sha256::digest(exact.as_bytes()).into();
+    match (mode, file) {
+        ("preview", None) => {
+            io::stdout().lock().write_all(exact.as_bytes())?;
+            Ok(())
+        }
+        ("approve", Some(file)) => {
+            if read_file(file, MAX_INPUT_BYTES)? != exact.as_bytes() {
+                return Err("Codex OCI approval differs from the exact current review".into());
+            }
+            ledger.approve_contractor_oci(assignment, &review, catalog, director)?;
+            println!("Approved managed Codex OCI Assignment {assignment}.");
+            Ok(())
+        }
+        ("run", None) => {
+            ledger.require_contractor_oci(assignment, &review, catalog)?;
+            let state = authority.path.clone();
+            drop(authority);
+            Launch {
+                state: &state,
+                director,
+                installation: &installation,
+                capsule: &approved.capsule,
+                scope,
+                codex: &codex,
+                review: &review,
+                oci_review: Some(catalog),
+            }
+            .run(ledger, Scenario::Complete)
+        }
+        _ => Err("unsupported Codex OCI operation".into()),
+    }
 }
 
 pub(crate) fn conformance_probe(

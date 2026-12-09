@@ -1,5 +1,16 @@
 //! Runs the fixed synthetic acceptance fixture; this is not protected admission.
 
+#[cfg(any(
+    all(target_os = "linux", target_arch = "x86_64"),
+    all(target_os = "macos", target_arch = "aarch64")
+))]
+pub(crate) mod claude_oci;
+#[cfg(any(
+    all(target_os = "linux", target_arch = "x86_64"),
+    all(target_os = "macos", target_arch = "aarch64")
+))]
+mod contractor_environment;
+
 mod claude_egress;
 mod isolation;
 pub(crate) use claude_egress::{
@@ -8,8 +19,15 @@ pub(crate) use claude_egress::{
 pub(crate) mod managed_contractor;
 pub(crate) mod managed_inference;
 pub(crate) mod measurements;
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+pub(crate) mod oci_apple_materialize;
 pub(crate) mod repository_assembly;
 pub(crate) mod repository_clearance;
+#[cfg(any(
+    all(target_os = "linux", target_arch = "x86_64"),
+    all(target_os = "macos", target_arch = "aarch64")
+))]
+pub(crate) mod repository_environment;
 pub(crate) mod repository_native;
 mod resource_watchdog;
 
@@ -144,6 +162,14 @@ struct ReviewedWorkerLaunch<'a> {
 struct WorkerTiming {
     live_qualification: bool,
     reviewed_cutoff: Option<i64>,
+    repository_alarm: Option<u32>,
+}
+
+#[derive(Default)]
+struct WorkerFiles<'a> {
+    compiler: Option<&'a Path>,
+    contractor: Option<ContractorPayload<'a>>,
+    oci: Option<isolation::OciBacking<'a>>,
 }
 
 fn default_wall_alarm(
@@ -260,6 +286,7 @@ impl Runtime {
             WorkerTiming {
                 live_qualification,
                 reviewed_cutoff: None,
+                repository_alarm: None,
             },
         )
     }
@@ -285,7 +312,7 @@ impl Runtime {
             timing.live_qualification,
             self.managed_helper.is_some(),
         );
-        let default_alarm = attended_alarm.or(default_alarm);
+        let default_alarm = timing.repository_alarm.or(attended_alarm).or(default_alarm);
         command
             .env_clear()
             .env(
@@ -377,7 +404,70 @@ fn launch_managed(
     reviewed: Option<ReviewedWorkerLaunch<'_>>,
     prepare_directory: impl FnOnce() -> Result<RunDirectory>,
 ) -> Result<Worker> {
-    let backend = LibkrunIsolation::verified(runtime, worker)?;
+    launch_managed_with_oci(
+        runtime,
+        worker,
+        payload,
+        label,
+        reviewed,
+        None,
+        prepare_directory,
+    )
+}
+
+fn launch_managed_with_oci(
+    runtime: &Runtime,
+    worker: &Path,
+    payload: ManagedPayload<'_>,
+    label: &str,
+    reviewed: Option<ReviewedWorkerLaunch<'_>>,
+    oci: Option<isolation::OciBacking<'_>>,
+    prepare_directory: impl FnOnce() -> Result<RunDirectory>,
+) -> Result<Worker> {
+    let mut backend = LibkrunIsolation::verified(runtime, worker)?;
+    if let Some(oci) = oci {
+        if !matches!(
+            payload,
+            ManagedPayload::Plain
+                | ManagedPayload::ReviewedRepository(_)
+                | ManagedPayload::Codex(_)
+                | ManagedPayload::ClaudeOciFixture(_)
+                | ManagedPayload::AttendedClaudeLogin(_, _, _, Some(_), _)
+        ) || !reviewed
+            .as_ref()
+            .is_some_and(|review| review.parent.is_none() && review.qualification.is_none())
+            || oci.provisioned
+        {
+            return Err("OCI userspace requires a separately reviewed synthetic root".into());
+        }
+        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+        if !oci.catalog_reviewed
+            || !matches!(
+                payload,
+                ManagedPayload::Plain
+                    | ManagedPayload::ReviewedRepository(_)
+                    | ManagedPayload::ClaudeOciFixture(_)
+                    | ManagedPayload::Codex(_)
+                    | ManagedPayload::AttendedClaudeLogin(_, _, _, Some(_), _)
+            )
+        {
+            return Err("reviewed Apple OCI backing requires a qualified synthetic payload".into());
+        }
+        backend = backend.with_oci(oci);
+    }
+    if let ManagedPayload::ReviewedRepository(seconds) = payload
+        && (!(cfg!(target_os = "linux")
+            || (cfg!(all(target_os = "macos", target_arch = "aarch64")) && oci.is_some()))
+            || !(1..=crate::budget_policy::MAX_REPOSITORY_WORKER_SECONDS).contains(&seconds)
+            || !reviewed
+                .as_ref()
+                .is_some_and(|r| r.parent.is_none() && r.qualification.is_none()))
+    {
+        return Err("repository watchdog requires a supported reviewed synthetic root".into());
+    }
+    if matches!(payload, ManagedPayload::ClaudeOciFixture(_)) && oci.is_none() {
+        return Err("the Claude OCI rehearsal requires a reviewed backing".into());
+    }
     if matches!(payload, ManagedPayload::ImportedClaude(_)) && reviewed.is_some() {
         return Err("imported Claude is available only in its task-free smoke".into());
     }
@@ -406,6 +496,571 @@ fn launch_managed(
         );
     }
     start_managed_with_backend(&backend, payload, label, reviewed, prepare_directory)
+}
+
+#[cfg(any(
+    all(target_os = "linux", target_arch = "x86_64"),
+    all(target_os = "macos", target_arch = "aarch64")
+))]
+fn mount_reviewed_oci(
+    guest: &mut Worker,
+    authority: &crate::director::VerifiedStateLease,
+    selected: &crate::oci_catalog::AuthorizedDisk<'_>,
+) -> Result<()> {
+    selected.gate.require_current(authority)?;
+    let broker = guest.broker.as_mut().ok_or("OCI worker has no broker")?;
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        broker.write_all(&[GUEST_VIRTIO_BROKER_OPEN_DENIAL])?;
+        p::expect(broker, REPLY)?;
+    }
+    broker.write_all(&[area51::hangar_environment::MOUNT_OCI_BACKING])?;
+    p::expect(broker, REPLY)?;
+    selected.gate.require_current(authority)?;
+    println!(
+        "Mounted reviewed read-only OCI backing {}",
+        selected.manifest
+    );
+    Ok(())
+}
+
+/// Separate ingress-only worker mode. It has no tools or inference, and cannot
+/// transition to another protocol mode after acknowledging the staged file.
+pub(crate) fn stage_research_reference(
+    state: &Path,
+    binding: crate::research_reference::ReferenceBinding<'_>,
+    body: &[u8],
+) -> Result<()> {
+    with_research_guest(state, binding, |broker| {
+        area51::research_staging::exchange(broker, body, binding.digest)?;
+        Ok(())
+    })
+}
+
+pub(crate) fn observe_research_reference(
+    state: &Path,
+    binding: crate::research_reference::ReferenceBinding<'_>,
+    body: &[u8],
+    probe: &area51::research_observation::Probe,
+) -> Result<area51::research_observation::Observation> {
+    with_research_guest(state, binding, |broker| {
+        Ok(area51::research_staging::observe(
+            broker,
+            body,
+            binding.digest,
+            probe,
+        )?)
+    })?
+    .map_err(|reason| reason.into_error().into())
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub(crate) fn observe_oci_reference(
+    state: &Path,
+    binding: crate::research_reference::ReferenceBinding<'_>,
+    body: &[u8],
+    probe: &area51::research_observation::Probe,
+    reviewed: &crate::oci_default::ResearchRuntime,
+    provision: Option<(
+        &[Vec<u8>],
+        Option<area51::research_observation::BinaryAnalysis>,
+    )>,
+    package_policy: Option<&str>,
+) -> Result<area51::research_observation::Observation> {
+    let lease = crate::director::VerifiedStateLease::acquire(state, false)?;
+    if lease.identity != binding.director {
+        return Err("reviewed OCI Research crossed Director state".into());
+    }
+    let (pin, disk) = reviewed.open(&lease, binding.scope)?;
+    drop(lease);
+    let outcome = with_clean_room_guest(
+        state,
+        binding.director,
+        binding.scope.program,
+        binding.expires_at,
+        "Reviewed OCI Research worker",
+        ManagedPayload::OciProbe(
+            &disk,
+            pin,
+            Some(OciLaunchGate::Research {
+                binding,
+                reviewed,
+                package_policy,
+                provisioned: provision.is_some(),
+            }),
+        ),
+        |broker| {
+            if let Some((packages, analysis)) = provision {
+                broker.set_read_timeout(Some(Duration::from_secs(
+                    u64::from(area51::research_packages::MAX_INSTALL_SECONDS) + 5,
+                )))?;
+                let result = area51::research_staging::observe_provisioned(
+                    broker,
+                    body,
+                    binding.digest,
+                    probe,
+                    packages,
+                    analysis,
+                );
+                broker.set_read_timeout(Some(IO_TIMEOUT))?;
+                Ok(result?)
+            } else {
+                Ok(area51::research_staging::observe_oci(
+                    broker,
+                    body,
+                    binding.digest,
+                    probe,
+                )?)
+            }
+        },
+    )?;
+    krun::check_oci_disk(&disk, pin)?;
+    outcome.map_err(|reason| reason.into_error().into())
+}
+
+fn with_research_guest<T>(
+    state: &Path,
+    binding: crate::research_reference::ReferenceBinding<'_>,
+    exchange: impl FnOnce(&mut UnixStream) -> Result<T>,
+) -> Result<T> {
+    with_clean_room_guest(
+        state,
+        binding.director,
+        binding.scope.program,
+        binding.expires_at,
+        "Research staging worker",
+        ManagedPayload::Plain,
+        exchange,
+    )
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub(crate) fn stage_implementation_spec(
+    state: &Path,
+    release: &crate::research_reference::clearance::Release<'_>,
+    spec: &[u8],
+    review: [u8; 32],
+) -> Result<()> {
+    with_clean_room_guest(
+        state,
+        release.director,
+        release.recipient.program,
+        release.expires_at,
+        "Implementation spec worker",
+        ManagedPayload::Plain,
+        |broker| {
+            Ledger::open_director_read_only(state)?
+                .require_clean_room_delivery(release, review, false)?;
+            area51::clean_room_wire::send(broker, spec)?;
+            Ok(())
+        },
+    )
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub(crate) fn probe_oci_base(state: &Path, path: &Path) -> Result<()> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let disk = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    let pin = krun::OciDiskPin::fixture()?;
+    krun::check_oci_disk(&disk, pin)?;
+    let authority = crate::director::VerifiedStateLease::acquire(state, false)?;
+    let identity = authority.identity;
+    let state = authority.path.clone();
+    Ledger::open_director_read_only(&state)?.require_cell(Scope {
+        program: "Synthetic",
+        cell: "OciProbe",
+    })?;
+    drop(authority);
+    let start = Instant::now();
+    let elapsed = with_clean_room_guest(
+        &state,
+        identity,
+        "Synthetic",
+        crate::research_reference::current_seconds()?.saturating_add(60),
+        "OCI Debian base probe",
+        ManagedPayload::OciProbe(&disk, pin, None),
+        |broker| probe_oci_guest(broker, start),
+    )?;
+    krun::check_oci_disk(&disk, pin)?;
+    println!(
+        "Synthetic OCI fixture: amd64 | read-only | broker reply in {elapsed:?} | guest reaped | SHA-256 {}",
+        krun::OCI_PROBE_DISK_SHA256
+    );
+    Ok(())
+}
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+pub(crate) fn probe_apple_oci_base(state: &Path, path: &Path) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    use std::os::unix::fs::OpenOptionsExt;
+
+    let pin = krun::OciDiskPin::apple_fixture()?;
+    let disk = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    krun::check_oci_disk(&disk, pin)?;
+    let authority = crate::director::VerifiedStateLease::acquire(state, false)?;
+    let state = authority.path.clone();
+    let director = authority.identity;
+    Ledger::open_director_read_only(&state)?.require_cell(Scope {
+        program: "Synthetic",
+        cell: "OciProbe",
+    })?;
+    drop(authority);
+    let start = Instant::now();
+    let elapsed = with_clean_room_guest(
+        &state,
+        director,
+        "Synthetic",
+        crate::research_reference::current_seconds()?.saturating_add(60),
+        "Apple synthetic OCI portability probe",
+        ManagedPayload::OciAppleFixture(&disk),
+        |broker| {
+            broker.write_all(&[GUEST_VIRTIO_BROKER_OPEN_DENIAL])?;
+            p::expect(broker, REPLY)?;
+            broker.write_all(&[area51::hangar_environment::MOUNT_OCI_BACKING])?;
+            p::expect(broker, REPLY)?;
+            broker.write_all(&[area51::hangar_environment::OCI_PORTABILITY_CHECKSUM])?;
+            if p::read::<32>(broker)?
+                != <[u8; 32]>::from(Sha256::digest(
+                    area51::hangar_environment::OCI_PORTABILITY_INPUT,
+                ))
+            {
+                return Err("Apple OCI guest did not run the reviewed ARM64 fixture".into());
+            }
+            Ok(start.elapsed())
+        },
+    )?;
+    krun::check_oci_disk(&disk, pin)?;
+    println!(
+        "Apple synthetic OCI fixture verified | ARM64 userspace | read-only disk | private virtio broker | reply in {elapsed:?} | guest reaped | SHA-256 {}",
+        crate::package_release::digest_hex(&pin.sha256)
+    );
+    Ok(())
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub(crate) fn probe_oci_catalog(state: &Path, scope: Scope<&str>, hash: [u8; 32]) -> Result<()> {
+    let authority = crate::director::VerifiedStateLease::acquire(state, false)?;
+    let state = authority.path.clone();
+    let disk = crate::oci_catalog::authorize(&authority, scope, hash)?;
+    drop(authority);
+    let start = Instant::now();
+    let elapsed = with_clean_room_guest(
+        &state,
+        disk.gate.director,
+        scope.program,
+        disk.gate.expires_at,
+        "OCI catalog base probe",
+        ManagedPayload::OciProbe(
+            &disk.backing,
+            disk.pin,
+            Some(OciLaunchGate::Catalog(disk.gate)),
+        ),
+        |broker| probe_oci_guest(broker, start),
+    )?;
+    krun::check_oci_disk(&disk.backing, disk.pin)?;
+    println!(
+        "Approved OCI base: amd64 | read-only | broker reply in {elapsed:?} | guest reaped | review SHA-256 {} | disk SHA-256 {} | image {}",
+        crate::package_release::digest_hex(&hash),
+        crate::package_release::digest_hex(&disk.pin.sha256),
+        disk.manifest
+    );
+    Ok(())
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub(crate) fn build_offline_oci_package_copy(
+    state: &Path,
+    gate: crate::oci_catalog::LaunchGate<'_>,
+    copy: &std::fs::File,
+    pin: krun::OciDiskPin,
+    packages: &[Vec<u8>],
+    policy: Option<&str>,
+    expires_at: i64,
+) -> Result<()> {
+    krun::check_package_disk_copy(copy, pin)?;
+    with_clean_room_guest(
+        state,
+        gate.director,
+        gate.scope.program,
+        expires_at.min(gate.expires_at),
+        "Offline OCI package builder",
+        ManagedPayload::OciPackageBuilder(copy, pin, gate),
+        |broker| {
+            let lease = crate::director::VerifiedStateLease::acquire(state, false)?;
+            gate.require_package_preparation(&lease)?;
+            if let Some(policy) = policy {
+                crate::research_apt::require_catalog_policy(&lease, gate, policy)?;
+            }
+            broker.set_read_timeout(Some(Duration::from_secs(
+                u64::from(area51::research_packages::MAX_INSTALL_SECONDS) + 5,
+            )))?;
+            broker.write_all(&[area51::research_packages::BUILD_PACKAGE_BASE])?;
+            Ok(area51::research_packages::exchange(broker, packages)?)
+        },
+    )
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[derive(Clone, Copy)]
+enum OciLaunchGate<'a> {
+    Catalog(crate::oci_catalog::LaunchGate<'a>),
+    Default {
+        scope: Scope<&'a str>,
+        manifest: &'a str,
+    },
+    Research {
+        binding: crate::research_reference::ReferenceBinding<'a>,
+        reviewed: &'a crate::oci_default::ResearchRuntime,
+        package_policy: Option<&'a str>,
+        provisioned: bool,
+    },
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+impl OciLaunchGate<'_> {
+    fn require_current(
+        self,
+        lease: &crate::director::VerifiedStateLease,
+        installation: &crate::conformance::VerifiedNativeInstallation,
+    ) -> Result<()> {
+        match self {
+            Self::Catalog(gate) => gate.require_current(lease),
+            Self::Default { scope, manifest } => {
+                Ledger::open_director_read_only(&lease.path)?.require_cell(scope)?;
+                crate::oci_default::require_allowed(lease, manifest)
+            }
+            Self::Research {
+                binding,
+                reviewed,
+                package_policy,
+                ..
+            } => {
+                if reviewed.installation
+                    != crate::package_release::digest_hex(&installation.manifest_digest)
+                {
+                    return Err(
+                        "Research OCI deployment differs from the reviewed installation".into(),
+                    );
+                }
+                Ledger::open_director_read_only(&lease.path)?.require_cell(binding.scope)?;
+                if let Some(policy) = package_policy {
+                    crate::research_apt::require_current(
+                        lease,
+                        crate::research_apt::Subject::Reference(binding),
+                        policy,
+                    )?;
+                }
+                crate::oci_default::require_allowed(lease, &reviewed.manifest)
+            }
+        }
+    }
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub(crate) fn probe_default_oci(
+    state: &Path,
+    director: [u8; 16],
+    scope: Scope<&str>,
+    manifest: &str,
+    disk: &fs::File,
+    pin: krun::OciDiskPin,
+) -> Result<Duration> {
+    let start = Instant::now();
+    let elapsed = with_clean_room_guest(
+        state,
+        director,
+        scope.program,
+        crate::research_reference::current_seconds()?.saturating_add(60),
+        "Official OCI default probe",
+        ManagedPayload::OciProbe(disk, pin, Some(OciLaunchGate::Default { scope, manifest })),
+        |broker| probe_oci_guest(broker, start),
+    )?;
+    krun::check_oci_disk(disk, pin)?;
+    Ok(elapsed)
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+fn probe_oci_guest(broker: &mut UnixStream, start: Instant) -> Result<Duration> {
+    broker.write_all(&[area51::clean_room_wire::PROBE_OCI_BASE])?;
+    broker.flush()?;
+    if p::read::<6>(broker)? != *b"amd64\n" {
+        return Err("unexpected OCI base probe reply".into());
+    }
+    Ok(start.elapsed())
+}
+
+fn with_clean_room_guest<T>(
+    state: &Path,
+    director: [u8; 16],
+    program: &str,
+    expires_at: i64,
+    label: &str,
+    payload: ManagedPayload<'_>,
+    exchange: impl FnOnce(&mut UnixStream) -> Result<T>,
+) -> Result<T> {
+    let installation = crate::conformance::installed_native()?;
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    if matches!(
+        &payload,
+        ManagedPayload::OciAppleFixture(_) | ManagedPayload::OciAppleProvisioner(_)
+    ) && installation.purpose != crate::package_release::ReleasePurpose::Synthetic
+    {
+        return Err("the Apple OCI fixture requires a verified synthetic installation".into());
+    }
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    if matches!(
+        &payload,
+        ManagedPayload::OciProbe(..) | ManagedPayload::OciPackageBuilder(..)
+    ) && installation.purpose != crate::package_release::ReleasePurpose::Synthetic
+    {
+        return Err("OCI fixture requires a verified synthetic installation".into());
+    }
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    let catalog_gate = match &payload {
+        ManagedPayload::OciProbe(_, _, gate) => *gate,
+        ManagedPayload::OciPackageBuilder(_, _, gate) => Some(OciLaunchGate::Catalog(*gate)),
+        _ => None,
+    };
+    let (runtime, worker) = Runtime::managed(&installation)?;
+    let root = ScratchRoot::open_checked(state, Some(director))?;
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    let expanded = matches!(payload, ManagedPayload::OciPackageBuilder(..))
+        || matches!(
+            catalog_gate,
+            Some(OciLaunchGate::Research {
+                provisioned: true,
+                ..
+            })
+        );
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    let expanded = matches!(payload, ManagedPayload::OciAppleProvisioner(_));
+    #[cfg(not(any(
+        all(target_os = "linux", target_arch = "x86_64"),
+        all(target_os = "macos", target_arch = "aarch64")
+    )))]
+    let expanded = false;
+    let directory = root.create_for_program(program, expanded)?;
+    let require_time = || -> Result<()> {
+        if expires_at <= crate::research_reference::current_seconds()? {
+            return Err("clean-room guest review expired".into());
+        }
+        Ok(())
+    };
+    let current = || -> Result<crate::director::VerifiedStateLease> {
+        let lease = crate::director::VerifiedStateLease::acquire(state, false)?;
+        if lease.identity != director {
+            return Err("clean-room guest crossed Director state".into());
+        }
+        require_time()?;
+        installation.generation.require_current()?;
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        if let Some(gate) = catalog_gate {
+            gate.require_current(&lease, &installation)?;
+        }
+        Ok(lease)
+    };
+    let mut guest = {
+        let _authority = current()?;
+        launch_managed(&runtime, &worker, payload, label, None, || Ok(directory))?
+    };
+    let result = (|| -> Result<T> {
+        let authority = current()?;
+        let broker = guest
+            .broker
+            .as_mut()
+            .ok_or("clean-room worker has no broker")?;
+        let received = exchange(broker)?;
+        authority.require_current()?;
+        require_time()?;
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        if let Some(gate) = catalog_gate {
+            gate.require_current(&authority, &installation)?;
+        }
+        let mut challenge = [0];
+        getrandom::fill(&mut challenge).map_err(io::Error::other)?;
+        broker.write_all(&[ECHO, challenge[0]])?;
+        p::expect(broker, REPLY)?;
+        p::expect(broker, challenge[0])?;
+        Ok(received)
+    })();
+    let teardown = guest.stop(label);
+    teardown?;
+    result
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub(crate) fn check_clean_room_replacement(
+    review: &crate::research_reference::verification::AssemblyReview<'_>,
+    installation: &crate::conformance::VerifiedNativeInstallation,
+    plan: &area51::repository_assembly::RepositoryAssembly,
+    cases: &[area51::research_observation::Probe],
+) -> Result<Option<Vec<area51::research_observation::ProbeOutcome>>> {
+    use area51::clean_room_wire::{COMPILE_REJECTED, COMPILED, VERIFY_REPLACEMENT};
+    let compiler = crate::conformance::verify_installed_assembly_compiler(installation)?;
+    if compiler.overlay_digest != review.compiler_overlay
+        || installation.manifest_digest != review.package_manifest
+    {
+        return Err("clean-room Assembly installation changed after review".into());
+    }
+    let (mut runtime, worker) = Runtime::managed(installation)?;
+    runtime.managed_compiler_digest = Some(compiler.overlay_digest);
+    let scratch = ScratchRoot::open_checked(review.state, Some(review.director))?;
+    let directory = scratch.create_for_program(review.program, true)?;
+    let label = "Clean-room independent Assembly";
+    let mut guest = launch_managed(
+        &runtime,
+        &worker,
+        ManagedPayload::Compiler(&compiler.path),
+        label,
+        None,
+        || Ok(directory),
+    )?;
+    let check = (|| -> Result<_> {
+        let lease = crate::director::VerifiedStateLease::acquire(review.state, false)?;
+        if lease.identity != review.director
+            || review.expires_at <= crate::research_reference::current_seconds()?
+        {
+            return Err("clean-room Assembly review expired or changed Director".into());
+        }
+        installation.generation.require_current()?;
+        let broker = guest
+            .broker
+            .as_mut()
+            .ok_or("clean-room Assembly broker unavailable")?;
+        broker.write_all(&[VERIFY_REPLACEMENT, u8::try_from(cases.len())?])?;
+        plan.write(broker)?;
+        broker.set_read_timeout(Some(Duration::from_secs(40)))?;
+        let observations = match p::read(broker)? {
+            [COMPILE_REJECTED] => None,
+            [COMPILED] => {
+                broker.set_read_timeout(Some(IO_TIMEOUT))?;
+                let mut results = Vec::with_capacity(cases.len());
+                for case in cases {
+                    if review.expires_at <= crate::research_reference::current_seconds()? {
+                        return Err("clean-room verification expired mid-run".into());
+                    }
+                    results.push(case.exchange(broker)?);
+                }
+                Some(results)
+            }
+            _ => return Err("clean-room Assembly returned an unknown result".into()),
+        };
+        let mut challenge = [0];
+        getrandom::fill(&mut challenge).map_err(io::Error::other)?;
+        broker.write_all(&[ECHO, challenge[0]])?;
+        p::expect(broker, REPLY)?;
+        p::expect(broker, challenge[0])?;
+        lease.require_current()?;
+        Ok(observations)
+    })();
+    guest.stop(label)?;
+    check
 }
 
 fn verify_native_companion(
@@ -507,7 +1162,9 @@ pub fn check_runtime(bundle: &Path) -> Result<()> {
         }
         thread::sleep(Duration::from_millis(5));
     }
-    println!("libkrun 1.19.8 / libkrunfw 5.6.2 candidate: native API configuration accepted");
+    println!(
+        "libkrun 1.19.8 / libkrunfw 5.6.2 candidate: native API configuration and block-device export accepted"
+    );
     println!("Helper descriptor cleanup passed with an inherited synthetic descriptor.");
     println!("Runtime library bytes: {}", runtime.bytes()?);
     println!("Guest boot and isolation are unverified by this command.");
@@ -1227,8 +1884,10 @@ pub(crate) fn claude_preflight(
         &runtime,
         &worker,
         Worker::private_directory()?.into(),
-        None,
-        Some(ContractorPayload::ClaudePreflight(files)),
+        WorkerFiles {
+            contractor: Some(ContractorPayload::ClaudePreflight(files)),
+            ..WorkerFiles::default()
+        },
         WorkerTiming::default(),
         None,
     )?;
@@ -3470,8 +4129,7 @@ fn probe_confined_vmm(
         &runtime,
         &worker,
         Worker::private_directory()?.into(),
-        None,
-        None,
+        WorkerFiles::default(),
         WorkerTiming::default(),
         Some((command, &path, app_sandbox)),
     )?;
@@ -3863,7 +4521,8 @@ enum WorkerProcess {
     Watched(resource_watchdog::WatchedChild),
 }
 
-struct ReapedWorker {
+pub(crate) struct ReapedWorker {
+    pid: u32,
     status: std::process::ExitStatus,
     cutoff: Option<resource_watchdog::Cutoff>,
     ordinary_stop: bool,
@@ -3886,8 +4545,12 @@ impl ReapedWorker {
         Ok(())
     }
 
-    fn allows_publication(&self) -> bool {
+    pub(crate) fn allows_publication(&self) -> bool {
         self.stopped_cleanly() && self.host_clock_is_current()
+    }
+
+    pub(crate) fn pid(&self) -> u32 {
+        self.pid
     }
 
     fn stopped_cleanly(&self) -> bool {
@@ -3968,6 +4631,7 @@ impl WorkerProcess {
                     }
                 };
                 Ok(ReapedWorker {
+                    pid: child.id(),
                     status: child.wait()?,
                     cutoff: None,
                     ordinary_stop,
@@ -4740,6 +5404,7 @@ struct StartupObservation {
 enum ContractorPayload<'a> {
     Codex(&'a Path),
     ImportedCodex(&'a fs::File),
+    ClaudeOciFixture(&'a crate::contractor_import::ClaudeSource),
     ImportedClaude(
         &'a crate::contractor_import::ClaudeSource,
         bool,
@@ -5013,11 +5678,15 @@ impl Worker {
             runtime,
             worker,
             directory.into(),
-            compiler,
-            codex.map(ContractorPayload::Codex),
+            WorkerFiles {
+                compiler,
+                contractor: codex.map(ContractorPayload::Codex),
+                oci: None,
+            },
             WorkerTiming {
                 live_qualification,
                 reviewed_cutoff: None,
+                repository_alarm: None,
             },
             None,
         )
@@ -5027,12 +5696,17 @@ impl Worker {
         runtime: &Runtime,
         worker: &Path,
         directory: RunDirectory,
-        compiler: Option<&Path>,
-        contractor: Option<ContractorPayload<'_>>,
+        files: WorkerFiles<'_>,
         timing: WorkerTiming,
         confinement: Option<(Command, &Path, bool)>,
     ) -> Result<Self> {
+        let WorkerFiles {
+            compiler,
+            contractor,
+            oci,
+        } = files;
         let expanded = compiler.is_some()
+            || oci.is_some_and(|backing| backing.provisioned)
             || match contractor.as_ref() {
                 None => false,
                 #[cfg(target_os = "linux")]
@@ -5097,6 +5771,7 @@ impl Worker {
             }
             Some(
                 ContractorPayload::ImportedClaude(source, _, _)
+                | ContractorPayload::ClaudeOciFixture(source)
                 | ContractorPayload::AttendedClaudeLogin(source, _, _, _, _),
             ) => {
                 if lease.is_none()
@@ -5142,6 +5817,58 @@ impl Worker {
             }
             _ => None,
         };
+        let oci_fd = if let Some(backing) = oci {
+            let allowed_platform = cfg!(all(target_os = "linux", target_arch = "x86_64"));
+            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+            let allowed_platform = allowed_platform
+                || if backing.catalog_reviewed {
+                    !backing.provisioned
+                        && matches!(
+                            contractor,
+                            None | Some(
+                                ContractorPayload::ClaudeOciFixture(_)
+                                    | ContractorPayload::Codex(_)
+                                    | ContractorPayload::ImportedCodex(_)
+                                    | ContractorPayload::AttendedClaudeLogin(_, _, _, Some(_), _)
+                            )
+                        )
+                } else {
+                    contractor.is_none()
+                        && backing.pin
+                            == if backing.provisioned {
+                                krun::OciDiskPin::apple_provisioner()?
+                            } else {
+                                krun::OciDiskPin::apple_fixture()?
+                            }
+                };
+            if !allowed_platform
+                || lease.is_none()
+                || runtime.fixture_gate
+                || timing.live_qualification
+                || runtime.credential.is_some()
+                || compiler.is_some()
+                || !matches!(
+                    contractor,
+                    None | Some(
+                        ContractorPayload::Codex(_)
+                            | ContractorPayload::ImportedCodex(_)
+                            | ContractorPayload::ClaudeOciFixture(_)
+                            | ContractorPayload::AttendedClaudeLogin(_, _, _, Some(_), _)
+                    )
+                )
+                || (contractor.is_some() && backing.provisioned)
+                || (backing.package_builder
+                    && (!cfg!(all(target_os = "linux", target_arch = "x86_64"))
+                        || !backing.provisioned
+                        || contractor.is_some()))
+                || confinement.is_some()
+            {
+                return Err("OCI backing requires the credential-free managed profile".into());
+            }
+            Some(backing.disk.as_raw_fd())
+        } else {
+            None
+        };
         let network_canaries = lease
             .is_some()
             .then(confinement::HostNetworkCanaries::new)
@@ -5158,6 +5885,7 @@ impl Worker {
                 || contractor.is_some()
                 || timing.live_qualification
                 || timing.reviewed_cutoff.is_some()
+                || timing.repository_alarm.is_some()
                 || directory.lease_fd().is_some()
             {
                 return Err(
@@ -5224,6 +5952,7 @@ impl Worker {
                         || operator_fd.is_some_and(|fd| libc::fcntl(fd, libc::F_SETFD, 0) != 0)
                         || callback_fd.is_some_and(|fd| libc::fcntl(fd, libc::F_SETFD, 0) != 0)
                         || profile_fd.is_some_and(|fd| libc::fcntl(fd, libc::F_SETFD, 0) != 0)
+                        || oci_fd.is_some_and(|fd| libc::fcntl(fd, libc::F_SETFD, 0) != 0)
                     {
                         return Err(io::Error::last_os_error());
                     }
@@ -5236,6 +5965,7 @@ impl Worker {
                 Some(
                     ContractorPayload::ImportedCodex(_)
                     | ContractorPayload::ImportedClaude(..)
+                    | ContractorPayload::ClaudeOciFixture(..)
                     | ContractorPayload::AttendedClaudeLogin(..),
                 ) => {
                     return Err("imported Contractor requires a managed worker lease".into());
@@ -5295,6 +6025,37 @@ impl Worker {
                 command.arg(compiler);
             }
         }
+        if let Some(backing) = oci {
+            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+            {
+                command
+                    .arg(if backing.catalog_reviewed {
+                        "--oci-apple-reviewed-fd"
+                    } else if backing.provisioned {
+                        "--oci-apple-provisioner-fd"
+                    } else {
+                        "--oci-apple-fixture-fd"
+                    })
+                    .arg(backing.disk.as_raw_fd().to_string());
+                if backing.catalog_reviewed {
+                    command
+                        .arg(backing.pin.bytes.to_string())
+                        .arg(crate::package_release::digest_hex(&backing.pin.sha256));
+                }
+            }
+            #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+            command
+                .arg(if backing.package_builder {
+                    "--oci-package-copy-fd"
+                } else if backing.provisioned {
+                    "--oci-provision-disk-fd"
+                } else {
+                    "--oci-probe-disk-fd"
+                })
+                .arg(backing.disk.as_raw_fd().to_string())
+                .arg(backing.pin.bytes.to_string())
+                .arg(crate::package_release::digest_hex(&backing.pin.sha256));
+        }
         match contractor {
             Some(ContractorPayload::Codex(codex)) => {
                 if lease.is_some() {
@@ -5308,6 +6069,18 @@ impl Worker {
                         .ok_or("missing imported Codex descriptor")?
                         .to_string(),
                 );
+            }
+            Some(ContractorPayload::ClaudeOciFixture(_)) => {
+                let [Some(binary), Some(loader)] = import_fds else {
+                    return Err("missing signed-out Claude OCI descriptors".into());
+                };
+                if oci_fd.is_none() {
+                    return Err("missing reviewed Claude OCI backing".into());
+                }
+                command
+                    .arg("--oci-claude-fixture-fds")
+                    .arg(binary.to_string())
+                    .arg(loader.to_string());
             }
             Some(ContractorPayload::ImportedClaude(_, login_fixture, _)) => {
                 let [Some(binary), Some(loader)] = import_fds else {
@@ -5332,7 +6105,11 @@ impl Worker {
                     return Err("missing attended Claude descriptors".into());
                 };
                 command
-                    .arg("--attended-claude-login-fds")
+                    .arg(if oci_fd.is_some() {
+                        "--attended-claude-oci-fds"
+                    } else {
+                        "--attended-claude-login-fds"
+                    })
                     .arg(binary.to_string())
                     .arg(loader.to_string())
                     .arg(terminal.as_raw_fd().to_string())
@@ -5442,10 +6219,20 @@ impl Worker {
             }
         };
         stream.set_nonblocking(false)?;
-        stream.set_read_timeout(Some(IO_TIMEOUT))?;
+        // An inherited broker socket exists before the guest boots. Apply
+        // the remaining boot budget to HELLO, as for a named socket, rather
+        // than charging cold boot against the ordinary frame timeout.
+        let remaining_boot = BOOT_TIMEOUT
+            .checked_sub(self.started.elapsed())
+            .filter(|remaining| !remaining.is_zero())
+            .ok_or_else(|| format!("{label}: broker startup deadline elapsed before HELLO"))?;
+        stream.set_read_timeout(Some(remaining_boot))?;
         stream.set_write_timeout(Some(IO_TIMEOUT))?;
         self.process.bind_broker(&stream)?;
-        p::expect(&mut stream, HELLO)?;
+        p::expect(&mut stream, HELLO).map_err(|error| {
+            format!("{label}: guest broker HELLO did not complete before admission: {error}")
+        })?;
+        stream.set_read_timeout(Some(IO_TIMEOUT))?;
         Ok(stream)
     }
 
@@ -6330,6 +7117,7 @@ mod tests {
                 WorkerTiming {
                     live_qualification: true,
                     reviewed_cutoff: Some(reviewed_cutoff),
+                    repository_alarm: None,
                 },
             )
         };

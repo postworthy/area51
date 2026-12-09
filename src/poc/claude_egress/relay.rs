@@ -15,6 +15,7 @@ use super::{
 };
 
 const TICK: Duration = Duration::from_millis(5);
+type ToolStep<'a, S> = &'a mut dyn FnMut(&mut S) -> Result<()>;
 
 pub(super) struct GuardedBroker<'a, C: Fn() -> Result<()>> {
     stream: &'a mut UnixStream,
@@ -105,7 +106,7 @@ pub(super) fn run(
     budget: &mut Budget,
     current: &impl Fn() -> Result<()>,
 ) -> Result<(usize, usize)> {
-    run_connection(broker, destination, budget, current, false)
+    run_connection(broker, destination, budget, current, false, None)
 }
 
 pub(super) fn run_attended(
@@ -114,17 +115,53 @@ pub(super) fn run_attended(
     budget: &mut Budget,
     current: &impl Fn() -> Result<()>,
 ) -> Result<(usize, usize)> {
-    run_connection(broker, destination, budget, current, true)
+    run_connection(broker, destination, budget, current, true, None)
 }
 
-fn run_connection(
-    broker: &mut GuardedBroker<'_, impl Fn() -> Result<()>>,
+/// The reviewed tool session can service a control frame while Claude keeps
+/// a provider connection open. The tool frame never becomes provider bytes.
+/// Legacy login and assignment callers deliberately provide no handler.
+/// `spent` belongs to the whole reviewed session, not to one TLS connection.
+pub(super) fn run_attended_with_tool<'b, C: Fn() -> Result<()>>(
+    broker: &mut GuardedBroker<'b, C>,
+    destination: &TcpStream,
+    budget: &mut Budget,
+    current: &C,
+    spent: &mut bool,
+    on_tool: ToolStep<'_, GuardedBroker<'b, C>>,
+) -> Result<(usize, usize)> {
+    let mut single_use = |broker: &mut GuardedBroker<'b, C>| {
+        if std::mem::replace(spent, true) {
+            return Err("reviewed Claude tool request already spent".into());
+        }
+        on_tool(broker)
+    };
+    run_connection(
+        broker,
+        destination,
+        budget,
+        current,
+        true,
+        Some(&mut single_use),
+    )
+}
+
+fn run_connection<'b, C: Fn() -> Result<()>>(
+    broker: &mut GuardedBroker<'b, C>,
     destination: &TcpStream,
     budget: &mut Budget,
     current: &impl Fn() -> Result<()>,
     allow_peer_close: bool,
+    on_tool: Option<ToolStep<'_, GuardedBroker<'b, C>>>,
 ) -> Result<(usize, usize)> {
-    let result = pump(broker, destination, budget, current, allow_peer_close);
+    let result = pump(
+        broker,
+        destination,
+        budget,
+        current,
+        allow_peer_close,
+        on_tool,
+    );
     let _ = destination.shutdown(Shutdown::Both);
     if result.is_err() {
         let _ = broker.stream.shutdown(Shutdown::Both);
@@ -132,12 +169,13 @@ fn run_connection(
     result
 }
 
-fn pump(
-    broker: &mut (impl Read + Write),
+fn pump<S: Read + Write>(
+    broker: &mut S,
     mut destination: &TcpStream,
     budget: &mut Budget,
     current: &impl Fn() -> Result<()>,
     allow_peer_close: bool,
+    mut on_tool: Option<ToolStep<'_, S>>,
 ) -> Result<(usize, usize)> {
     destination.set_nonblocking(true)?;
     let (mut up, mut down) = (0, 0);
@@ -148,6 +186,12 @@ fn pump(
         match p::read::<1>(broker)?[0] {
             CLAUDE_RELAY_STEP => {}
             p::CLAUDE_ATTENDED_CLOSE if allow_peer_close => return Ok((up, down)),
+            p::CONTRACTOR_ENVIRONMENT_REQUEST if on_tool.is_some() => {
+                let handle = on_tool.take().expect("checked scoped tool handler");
+                handle(broker)?;
+                current()?;
+                continue;
+            }
             _ => return Err("unexpected Claude relay frame".into()),
         }
         let input = p::read_claude_relay_step(broker)?;
@@ -208,6 +252,82 @@ mod tests {
         let mut output = Vec::new();
         assert!(write_current(&mut output, b"synthetic TLS bytes", &deny).is_err());
         assert!(output.is_empty());
+    }
+
+    #[test]
+    fn reviewed_tool_control_does_not_cross_the_provider_socket_and_is_single_use() -> Result<()> {
+        for enabled in [false, true] {
+            let (mut broker, mut guest) = UnixStream::pair()?;
+            let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+            let destination = TcpStream::connect(listener.local_addr()?)?;
+            let (mut provider, _) = listener.accept()?;
+            guest.write_all(&[p::CONTRACTOR_ENVIRONMENT_REQUEST])?;
+            p::write_bounded_bytes(&mut guest, b"synthetic tool request")?;
+            guest.write_all(&[p::CONTRACTOR_ENVIRONMENT_REQUEST])?;
+            let current = || Ok(());
+            let mut guarded = GuardedBroker::new(&mut broker, &current)?;
+            let mut budget = Budget::default();
+            let mut calls = 0;
+            let mut handle = |link: &mut GuardedBroker<'_, _>| -> Result<()> {
+                calls += 1;
+                assert_eq!(p::read_bounded_bytes(link)?, b"synthetic tool request");
+                link.write_all(&[p::CONTRACTOR_ENVIRONMENT_CONFIRMED])?;
+                Ok(())
+            };
+            let result = if enabled {
+                run_attended_with_tool(
+                    &mut guarded,
+                    &destination,
+                    &mut budget,
+                    &current,
+                    &mut false,
+                    &mut handle,
+                )
+            } else {
+                run_attended(&mut guarded, &destination, &mut budget, &current)
+            };
+            assert!(result.is_err());
+            assert_eq!(calls, usize::from(enabled));
+            provider.set_read_timeout(Some(Duration::from_secs(1)))?;
+            assert_eq!(provider.read(&mut [0])?, 0);
+            if enabled {
+                p::expect(&mut guest, p::CONTRACTOR_ENVIRONMENT_CONFIRMED)?;
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn reviewed_tool_cannot_replay_on_another_provider_connection() -> Result<()> {
+        let mut spent = false;
+        let mut budget = Budget::default();
+        let mut handled = 0;
+        for fresh in [true, false] {
+            let (mut broker, mut guest) = UnixStream::pair()?;
+            let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+            let destination = TcpStream::connect(listener.local_addr()?)?;
+            let (mut provider, _) = listener.accept()?;
+            provider.set_read_timeout(Some(Duration::from_secs(1)))?;
+            guest.write_all(&[p::CONTRACTOR_ENVIRONMENT_REQUEST, p::CLAUDE_ATTENDED_CLOSE])?;
+            let current = || Ok(());
+            let mut guarded = GuardedBroker::new(&mut broker, &current)?;
+            let result = run_attended_with_tool(
+                &mut guarded,
+                &destination,
+                &mut budget,
+                &current,
+                &mut spent,
+                &mut |_| {
+                    handled += 1;
+                    Ok(())
+                },
+            );
+            assert_eq!(result.is_ok(), fresh);
+            assert_eq!(provider.read(&mut [0])?, 0);
+        }
+        assert!(spent);
+        assert_eq!(handled, 1);
+        Ok(())
     }
 
     #[test]

@@ -1,6 +1,16 @@
 //! Director-only recipient reviews and conservative per-request usage records.
 
+pub(super) mod budget;
+mod contractor_tool;
+pub(super) use contractor_tool::SCHEMA as CONTRACTOR_TOOL_RESULT_SCHEMA;
 mod repository;
+pub(super) use repository::{
+    AUTO_QUEUE_SCHEMA, CUTOVER_DISPATCH_SCHEMA, QUEUE_SCHEMA, REPOSITORY_TOOL_REVOCATIONS_SCHEMA,
+    TOOL_RESULT_DISCLOSURE_SCHEMA,
+};
+pub(crate) use repository::{RepositoryQueueClaim, RepositoryQueueLaunch};
+
+pub(crate) use budget::BudgetDecision;
 
 use area51::source_bundle::{self, NamedSourceRevision};
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
@@ -132,6 +142,7 @@ enum RequestDisclosure<'a> {
     Archive(&'a [u8]),
     NamedSource(&'a NamedSourceRevision, Option<&'a [u8]>),
     Repository(&'a RepositoryInferenceRequest),
+    ContractorChecksum(contractor_tool::ExactResult),
 }
 
 pub(crate) struct InferenceJournal {
@@ -330,20 +341,59 @@ impl Ledger {
                 );
             }
         }
-        self.0.execute(
+        let tx = rusqlite::Transaction::new_unchecked(&self.0, TransactionBehavior::Immediate)?;
+        tx.execute(
             "INSERT INTO inference_approvals (manifest, capsule) VALUES (?1, ?2) ON CONFLICT DO NOTHING",
             params![reviewed, bytes],
         )?;
-        Ok(self.0.query_row(
+        let id = tx.query_row(
             "SELECT id FROM inference_approvals WHERE manifest = ?1 AND capsule = ?2",
             params![reviewed, bytes],
             |row| row.get(0),
-        )?)
+        )?;
+        if approval.contractor_checksum().is_some() {
+            let director = approval
+                .managed_review()
+                .ok_or("missing current Contractor Director review")?
+                .director;
+            super::require_catalog_origin(&tx, super::DIRECTOR_APPLICATION_ID, Some(director))?;
+            tx.execute("INSERT INTO contractor_checksum_recipients(approval,director) VALUES(?1,?2) ON CONFLICT DO NOTHING",params![id,director])?;
+            contractor_tool::require_recipient(&tx, id, director)?;
+        }
+        tx.commit()?;
+        Ok(id)
     }
 
     pub(crate) fn require_unused_inference(&self, approval: &SubscriptionApproval) -> Result<()> {
         repository::deny_repository_on_legacy_route(approval)?;
-        self.unused_inference_approval_id(approval).map(|_| ())
+        let id = self.unused_inference_approval_id(approval)?;
+        if approval.contractor_checksum().is_some() {
+            contractor_tool::require_recipient(
+                &self.0,
+                id,
+                approval
+                    .managed_review()
+                    .ok_or("missing current Contractor Director review")?
+                    .director,
+            )?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn revoke_contractor_checksum_recipient(
+        &self,
+        director: [u8; 16],
+        id: i64,
+    ) -> Result<()> {
+        super::require_catalog_origin(&self.0, super::DIRECTOR_APPLICATION_ID, Some(director))?;
+        let tx = rusqlite::Transaction::new_unchecked(&self.0, TransactionBehavior::Immediate)?;
+        contractor_tool::require_recipient(&tx, id, director)?;
+        tx.execute(
+            "INSERT INTO contractor_checksum_recipient_revocations(approval) VALUES(?1)",
+            [id],
+        )?;
+        tx.commit()?;
+        Ok(())
     }
 
     pub(crate) fn unused_inference_approval_id(
@@ -463,12 +513,19 @@ impl Ledger {
                     OR (assignment_review.review_digest = ?4 AND run.execution IS NOT NULL AND run.outcome IS NULL
                     AND NOT EXISTS(SELECT 1 FROM commissions WHERE child_execution = e.id)))
                AND NOT EXISTS (SELECT 1 FROM execution_revocations WHERE execution = ?1)
+               AND ((?6 IS NULL AND NOT EXISTS (SELECT 1 FROM director_contractor_oci WHERE assignment = e.assignment))
+                    OR EXISTS (SELECT 1 FROM director_contractor_oci image
+                       JOIN director_contractor_oci_mounts mounted ON mounted.execution=e.id AND mounted.catalog_review=image.catalog_review
+                       JOIN contractor_checksum_recipients tool ON tool.approval=selected.id
+                       WHERE image.assignment=e.assignment AND image.catalog_review=?6 AND tool.director=?7))
                AND ((?5 IS NULL AND NOT EXISTS (SELECT 1 FROM director_contractor_runs WHERE execution = e.id))
                     OR EXISTS (SELECT 1 FROM director_contractor_runs AS c
                       JOIN director_contractor_reviews AS cr ON cr.assignment = c.assignment
                       WHERE c.execution = e.id AND cr.review_digest = ?5))",
             params![execution, manifest.as_bytes(), approval.capsule_bytes(), approval.managed_review().map(|review| review.assignment_review.as_slice()),
-                approval.contractor().map(|review| review.review_digest.as_slice())], |row| row.get::<_, i64>(0),
+                approval.contractor().map(|review| review.review_digest.as_slice()),
+                approval.contractor_checksum().map(|policy| policy.catalog_review.as_slice()),
+                approval.managed_review().map(|review| review.director.as_slice())], |row| row.get::<_, i64>(0),
         ).optional()?.ok_or("exact inference recipient has no Director approval for this execution")?;
         tx.execute(
             "INSERT INTO inference_bindings (execution, approval) VALUES (?1, ?2) ON CONFLICT DO NOTHING",
@@ -482,6 +539,9 @@ impl Ledger {
             return Err(
                 "inference approval is already bound to another execution or recipient".into(),
             );
+        }
+        if approval.contractor_checksum().is_some() {
+            contractor_tool::require_current(&tx, execution, &approval)?;
         }
         tx.commit()?;
         Ok(InferenceJournal {
@@ -609,7 +669,7 @@ impl InferenceJournal {
         execution: i64,
         approval: &SubscriptionApproval,
     ) -> std::io::Result<()> {
-        if self.execution != execution || self.approval.review()? != approval.review()? {
+        if self.dispatch_execution() != execution || self.approval.review()? != approval.review()? {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::PermissionDenied,
                 "inference journal does not match the reviewed recipient and execution",
@@ -618,8 +678,19 @@ impl InferenceJournal {
         Ok(())
     }
 
+    fn dispatch_execution(&self) -> i64 {
+        self.repository
+            .as_ref()
+            .map_or(self.execution, |repository| repository.dispatch_execution)
+    }
+
     pub(crate) fn require_current(&self) -> std::io::Result<()> {
-        self.ledger.check_execution_activity(self.execution, true)?;
+        self.ledger
+            .check_execution_activity(self.dispatch_execution(), true)?;
+        if self.approval.contractor_checksum().is_some() {
+            contractor_tool::require_dispatch(&self.ledger.0, self.execution, &self.approval)
+                .map_err(|error| std::io::Error::other(error.to_string()))?;
+        }
         if let Some(repository) = &self.repository {
             repository
                 .verify_dispatch(&self.ledger.0, self.execution, &self.approval)
@@ -645,6 +716,41 @@ impl InferenceJournal {
 
     pub(crate) fn begin_request(&mut self, body: &[u8]) -> Result<i64> {
         self.reserve_request(body, None)
+    }
+
+    pub(crate) fn begin_contractor_checksum_request(
+        &mut self,
+        first_request: i64,
+        activation: [u8; 16],
+        call: &crate::responses::contractor_tool::CodexChecksumCall,
+        verified_digest: [u8; 32],
+    ) -> Result<(i64, Vec<u8>)> {
+        let policy = self
+            .approval
+            .contractor_checksum()
+            .ok_or("missing Contractor checksum recipient approval")?;
+        let initial_body = self
+            .approval
+            .contractor_request()
+            .ok_or("missing Contractor initial request")?;
+        let body = policy.continuation(
+            initial_body,
+            call,
+            verified_digest,
+            i64::try_from(jsonwebtoken::get_current_timestamp())?,
+        )?;
+        let projection_sha256 = policy.projection_digest(verified_digest);
+        let receipt = self.reserve_request(
+            &body,
+            Some(RequestDisclosure::ContractorChecksum(
+                contractor_tool::ExactResult {
+                    first_request,
+                    activation,
+                    projection_sha256,
+                },
+            )),
+        )?;
+        Ok((receipt, body))
     }
 
     pub(crate) fn begin_repository_request(
@@ -694,6 +800,7 @@ impl InferenceJournal {
             .approval
             .contractor_request()
             .is_some_and(|expected| expected != body)
+            && !matches!(&disclosure, Some(RequestDisclosure::ContractorChecksum(_)))
         {
             return Err("Contractor inference differs from the exact approved request".into());
         }
@@ -704,32 +811,81 @@ impl InferenceJournal {
             .as_ref()
             .map(|repository| repository.authority_lease(&self.approval))
             .transpose()?;
+        let dispatch = self.dispatch_execution();
         let tx = self
             .ledger
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        super::assignment::require_execution_deadline(&tx, self.execution)?;
+        super::assignment::require_execution_deadline(&tx, dispatch)?;
         let active: bool = tx.query_row(
-            "SELECT EXISTS (SELECT 1 FROM inference_bindings AS binding WHERE binding.execution = ?1
+            "SELECT EXISTS (SELECT 1 FROM inference_bindings AS binding WHERE binding.execution = ?2
                AND EXISTS (SELECT 1 FROM disclosures WHERE execution = ?1 AND event = 'acknowledged')
                AND NOT EXISTS (SELECT 1 FROM director_execution_runs WHERE execution = ?1 AND outcome IS NOT NULL)
                AND NOT EXISTS (SELECT 1 FROM execution_revocations WHERE execution = ?1))",
-            [self.execution], |row| row.get(0),
+            params![dispatch, self.execution], |row| row.get(0),
         )?;
         if !active {
             return Err("inference execution is not acknowledged and active".into());
         }
         super::source_bundle::require_checkpoint_recipient_sources(
             &tx,
-            self.execution,
+            dispatch,
             self.approval.named_sources(),
         )?;
         let used = usage(&tx, self.execution)?;
+        if let Some(policy) = self.approval.contractor_checksum() {
+            contractor_tool::require_current(&tx, self.execution, &self.approval)?;
+            if let Some(RequestDisclosure::ContractorChecksum(result)) = &disclosure {
+                if used.completed_requests != 1 {
+                    return Err(
+                        "Contractor result requires a single prior confirmed request".into(),
+                    );
+                }
+                let initial = self
+                    .approval
+                    .contractor_request()
+                    .ok_or("missing Contractor initial request")?;
+                contractor_tool::require_confirmed_first(
+                    &tx,
+                    self.execution,
+                    result.first_request,
+                    &Sha256::digest(initial).into(),
+                )?;
+                contractor_tool::require_activation(
+                    &tx,
+                    self.execution,
+                    result.activation,
+                    policy.probe.tool().key(),
+                )?;
+            } else if disclosure.is_some() || used.completed_requests != 0 {
+                return Err("only the exact Contractor result may follow the first request".into());
+            }
+        } else if matches!(&disclosure, Some(RequestDisclosure::ContractorChecksum(_))) {
+            return Err("Contractor result requires its own recipient review".into());
+        }
+        let mut environment_disclosure = None;
         if let Some(RequestDisclosure::Repository(request)) = disclosure {
             self.repository
                 .as_ref()
                 .ok_or("repository inference has no verified run binding")?
                 .require_current(&tx, self.execution, &self.approval)?;
+            match (
+                dispatch != self.execution,
+                self.approval.repository_cutover(),
+                request.resumed_seal(),
+            ) {
+                (true, Some(recipient), Some(seal)) => {
+                    super::hangar_environment::require_inference_resume(
+                        &tx, dispatch, seal, recipient,
+                    )?;
+                }
+                (false, _, None) | (true, None, None) => {}
+                _ => {
+                    return Err(
+                        "repository request lacks the reviewed continuation disclosure".into(),
+                    );
+                }
+            }
             let initial = self
                 .approval
                 .repository_initial_request_sha256()
@@ -754,8 +910,24 @@ impl InferenceJournal {
                         .into(),
                 );
             }
+            if let Some(result) = request.environment_result_disclosure(
+                self.approval.repository_execution_tool(),
+                self.approval.repository_recipient_is_pinned_loopback(),
+                self.approval.repository_tool_result_policy(),
+            )? {
+                let binding = self
+                    .repository
+                    .as_ref()
+                    .ok_or("missing repository result binding")?;
+                let activation = request
+                    .result_activation()
+                    .ok_or("missing exact tool result activation receipt")?;
+                binding.require_result_activation(&tx, &self.approval, &result, activation)?;
+                environment_disclosure = Some((activation, result));
+            }
         }
-        let (requests, tokens) = self.approval.limits();
+        let (requests, _) = self.approval.limits();
+        let tokens = budget::effective(&tx, self.execution, &self.approval)?;
         let consumed = used.input.saturating_add(used.output);
         if used.unconfirmed_requests != 0
             || used.completed_requests >= requests
@@ -842,6 +1014,31 @@ impl InferenceJournal {
             params![self.execution, digest.as_slice()],
         )?;
         let receipt = tx.last_insert_rowid();
+        if let Some(RequestDisclosure::ContractorChecksum(result)) = disclosure {
+            tx.execute("INSERT INTO contractor_checksum_result_disclosures
+                (request,execution,first_request,activation,projection_sha256) VALUES(?1,?2,?3,?4,?5)",
+                params![receipt,self.execution,result.first_request,result.activation,result.projection_sha256])?;
+        }
+        if let Some((activation, projection)) = environment_disclosure {
+            tx.execute(
+                "INSERT INTO repository_tool_result_disclosures
+                 (request, execution, activation, projection_sha256, projection_bytes)
+                 VALUES (?1,?2,?3,?4,?5)",
+                params![
+                    receipt,
+                    dispatch,
+                    activation,
+                    projection.digest,
+                    i64::try_from(projection.bytes)?
+                ],
+            )?;
+        }
+        if dispatch != self.execution {
+            tx.execute(
+                "INSERT INTO repository_inference_cutover_dispatches(receipt,execution) VALUES (?1,?2)",
+                params![receipt, dispatch],
+            )?;
+        }
         if let Some(cost_hold) = cost_hold {
             cost_hold.record(&tx, receipt)?;
         }
@@ -875,13 +1072,16 @@ impl InferenceJournal {
             rusqlite::Transaction::new_unchecked(&self.ledger.0, TransactionBehavior::Immediate)?;
         let changed = tx.execute(
             "INSERT INTO inference_completions (request, input_tokens, output_tokens)
-             SELECT id, ?3, ?4 FROM inference_requests WHERE id = ?1 AND execution = ?2
+             SELECT id, ?3, ?4 FROM inference_requests AS request WHERE id = ?1 AND execution = ?2
+             AND COALESCE((SELECT execution FROM repository_inference_cutover_dispatches
+                 WHERE receipt=request.id), request.execution)=?5
              ON CONFLICT DO NOTHING",
             params![
                 receipt,
                 self.execution,
                 i64::try_from(input)?,
-                i64::try_from(output)?
+                i64::try_from(output)?,
+                self.dispatch_execution()
             ],
         )?;
         if changed != 1 {

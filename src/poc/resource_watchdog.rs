@@ -286,8 +286,10 @@ impl WatchedChild {
             .ok_or_else(|| io::Error::other("VMM resource watchdog still owns the child"))?
             .get_mut()
             .unwrap_or_else(|error| error.into_inner());
+        let pid = state.child.id();
         let status = state.child.wait()?;
         Ok(ReapedWorker {
+            pid,
             status,
             cutoff,
             ordinary_stop,

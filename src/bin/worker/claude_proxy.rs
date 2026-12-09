@@ -115,18 +115,23 @@ pub(super) fn login_fixture_proxy() -> io::Result<TcpListener> {
     proxy_listener()
 }
 
-pub(super) fn attended_connection(
+pub(super) fn attended_connection<B: Read + Write>(
     client: TcpStream,
-    broker: &mut (impl Read + Write),
+    broker: &mut B,
     deadline: Instant,
     bytes: &mut usize,
     finished: &std::sync::atomic::AtomicBool,
+    mut poll_tool: impl FnMut(&mut B) -> io::Result<()>,
 ) -> io::Result<()> {
     broker.write_all(&[CLAUDE_ATTENDED_CONNECT])?;
     let mut client = handshake(client, broker)?;
     client.set_nonblocking(true)?;
     let mut buffer = [0; CLAUDE_RELAY_FRAME_LIMIT];
     loop {
+        require_current(deadline)?;
+        // A local MCP call can arrive while the encrypted provider socket
+        // stays open. The same worker thread keeps ownership of the broker.
+        poll_tool(broker)?;
         require_current(deadline)?;
         let count = match client.read(&mut buffer) {
             Ok(0) => {

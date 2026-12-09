@@ -247,6 +247,7 @@ pub(crate) struct Recovery {
     reconciled: Vec<i64>,
     reconciled_assemblies: Vec<i64>,
     reconciled_repository_assemblies: Vec<i64>,
+    reconciled_patch_verifiers: Vec<i64>,
 }
 
 impl ScratchRoot {
@@ -583,6 +584,10 @@ impl ScratchRoot {
                             || ledger.is_terminal_repository_assembly_scratch(
                                 name,
                                 file_identity(&metadata),
+                            )?
+                            || ledger.is_terminal_patch_verifier_scratch(
+                                name,
+                                file_identity(&metadata),
                             )?)
                         && fs::read_dir(&path)?.next().is_none()
                     {
@@ -638,6 +643,11 @@ impl ScratchRoot {
                     ledger.reconcile_abandoned_repository_assembly(&binding, expanded_program)?
                 {
                     outcome.reconciled_repository_assemblies.push(run);
+                }
+                if let Some(run) =
+                    ledger.reconcile_abandoned_patch_verifier(&binding, expanded_program)?
+                {
+                    outcome.reconciled_patch_verifiers.push(run);
                 }
                 if let Some(run) = ledger.reconcile_abandoned_assembly(binding, expanded_program)? {
                     outcome.reconciled_assemblies.push(run);
@@ -769,6 +779,9 @@ pub fn recover(state: &Path) -> Result<()> {
     }
     for run in outcome.reconciled_repository_assemblies {
         println!("Reconciled abandoned Director Repository Assembly run {run}.");
+    }
+    for execution in outcome.reconciled_patch_verifiers {
+        println!("Reconciled abandoned patch verifier for execution {execution}.");
     }
     Ok(())
 }

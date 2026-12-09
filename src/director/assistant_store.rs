@@ -18,9 +18,10 @@ use crate::Result;
 const PROMPT: &str = "assistant-system-prompt.json";
 const CHAT_PREFIX: &str = "assistant-chat-";
 pub(super) const MAX_SYSTEM_PROMPT: usize = 8192;
-pub(super) const MAX_CHAT_BYTES: usize = 512 * 1024;
-pub(super) const MAX_CHAT_MESSAGES: usize = 512;
-const MAX_RECORD: u64 = 4 * 1024 * 1024;
+pub(super) const MAX_CHAT_BYTES: usize = 32 * 1024 * 1024;
+pub(super) const MAX_CHAT_MESSAGES: usize = 2_048;
+// Serialized JSON may grow to six bytes per byte of transcript text.
+const MAX_RECORD: u64 = 6 * MAX_CHAT_BYTES as u64 + 1024 * 1024;
 const MAX_RESULTS: usize = 25;
 
 #[derive(Clone, PartialEq, Eq)]
@@ -417,6 +418,27 @@ mod tests {
         fs::copy(chat_path(&a, &head.id)?, chat_path(&b, &head.id)?)?;
         assert!(sb.resume(&head.id, Some(scope.route)).is_err());
         assert!(sa.resume("../foreign", Some(scope.route)).is_err());
+        Ok(())
+    }
+    #[test]
+    fn long_chat_resumes_with_large_answers_and_more_than_512_messages() -> Result<()> {
+        let work = tempfile::tempdir()?;
+        let (state, _) = super::super::load(&work.path().join("state"), true)?;
+        let store = with_verified_state(&state, false, |p, id| Ok(Store::new(p, id)))?;
+        let prompt = store.prompt()?;
+        let route = [12; 32];
+        let mut history = Vec::new();
+        for i in 0..260 {
+            history.extend(messages(&format!("Prompt {i}")));
+        }
+        history.last_mut().unwrap().content = "é".repeat(600 * 1024);
+        let head = store.save(None, route, "fixture", &prompt, &history)?;
+        let (_, recovered, _) = store.resume(&head.id, Some(route))?;
+        assert_eq!(recovered.len(), 520);
+        assert_eq!(
+            recovered.last().unwrap().content,
+            history.last().unwrap().content
+        );
         Ok(())
     }
 }

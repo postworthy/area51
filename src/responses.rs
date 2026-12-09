@@ -1,5 +1,6 @@
 //! Director-side Responses transport and bounded event normalization.
 
+pub(crate) mod contractor_tool;
 pub(crate) mod repository;
 pub(crate) use repository::RepositoryInferenceRequest;
 
@@ -12,6 +13,7 @@ use std::{
 };
 
 use crate::{
+    budget_policy::{MIN_MODEL_TOKEN_ALLOWANCE, RepositoryTiming, require_live_minimum},
     ledger::{InferenceJournal, Ledger, ReviewedArchive, ReviewedNamedSource},
     poc::managed_inference::ManagedRunGate,
 };
@@ -36,7 +38,7 @@ use zeroize::Zeroizing;
 const MAX_EVENT_BYTES: usize = 32 * 1024;
 const MAX_STREAM_BYTES: u64 = 128 * 1024;
 const MAX_ERROR_BODY_BYTES: u64 = 8 * 1024;
-const MAX_OUTPUT_TOKENS: u64 = 1024;
+const MAX_OUTPUT_TOKENS: u64 = MIN_MODEL_TOKEN_ALLOWANCE;
 const MODEL: &str = "area51-synthetic-model";
 pub(crate) const WORKSPACE_NAMESPACE: &str = "workspace";
 const MAX_SUBSCRIPTION_REQUEST_BYTES: usize = 16 * 1024;
@@ -132,6 +134,95 @@ struct RepositoryBinding {
     reviewed: RepositoryInferenceReview,
     initial_request_sha256: [u8; 32],
     fixture_certificate_sha256: Option<[u8; 32]>,
+    budget: Option<crate::budget_policy::BudgetPolicy>,
+    timing: Option<RepositoryTiming>,
+    cutover: Option<RepositoryCutoverRecipient>,
+    implementation: Option<crate::ledger::repository_implementation::ImplementationSpec>,
+    catalog_review: bool,
+    tool_result: Option<RepositoryToolResultPolicy>,
+}
+
+impl RepositoryBinding {
+    fn tool(&self) -> Option<area51::hangar_environment::BundledTool> {
+        selected_repository_tool(self.reviewed.oci_tool, self.tool_result.as_ref())
+    }
+}
+
+fn selected_repository_tool(
+    fixed: Option<area51::hangar_environment::BundledTool>,
+    result: Option<&RepositoryToolResultPolicy>,
+) -> Option<area51::hangar_environment::BundledTool> {
+    fixed.or_else(|| {
+        result
+            .and_then(|policy| area51::hangar_environment::BundledTool::from_key(&policy.tool).ok())
+    })
+}
+
+/// Result disclosure is independent of tool activation. The exact recipient
+/// manifest binds this decision to the scope, account, model and destination.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RepositoryToolResultPolicy {
+    pub(crate) tool: String,
+    pub(crate) projection: ToolResultProjection,
+    pub(crate) max_bytes: usize,
+    pub(crate) max_results: u32,
+    pub(crate) expires_at: i64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ToolResultProjection {
+    BoundedUtf8TextV1,
+    VerifiedSha256V1,
+}
+
+impl RepositoryToolResultPolicy {
+    fn validate(
+        &self,
+        capsule: &RepositoryCapsule,
+        review: &RepositoryInferenceReview,
+    ) -> io::Result<()> {
+        use area51::hangar_environment::{BundledTool, ELF_ANALYSIS_BYTES};
+        let tool = BundledTool::from_key(&self.tool)?;
+        let compatible_projection = match self.projection {
+            ToolResultProjection::BoundedUtf8TextV1 => {
+                cfg!(all(target_os = "linux", target_arch = "x86_64"))
+                    && tool.elf_query().is_some()
+                    && capsule
+                        .opaque_input()
+                        .is_some_and(|input| input.permits_tool(tool))
+                    && (1..=ELF_ANALYSIS_BYTES).contains(&self.max_bytes)
+            }
+            ToolResultProjection::VerifiedSha256V1 => {
+                tool == BundledTool::Sha256
+                    && capsule.opaque_input().is_none()
+                    && (1..=64).contains(&self.max_bytes)
+            }
+        };
+        let matching_tool = review.oci_tool == Some(tool)
+            || (review.oci_tool.is_none()
+                && self.projection == ToolResultProjection::VerifiedSha256V1);
+        if !compatible_projection
+            || !matching_tool
+            || !(1..=8).contains(&self.max_results)
+            || self.expires_at <= 0
+            || review.expires_at.is_some_and(|end| self.expires_at > end)
+        {
+            return Err(invalid(
+                "result disclosure does not fit the exact reviewed bounded tool, input, or expiry",
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Until external continuation disclosures are qualified, an exact note
+/// commitment can authorize only the reviewed synthetic loopback recipient.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct RepositoryCutoverRecipient {
+    pub(crate) target: [u8; 32],
+    pub(crate) note_sha256: [u8; 32],
 }
 
 #[derive(Clone)]
@@ -144,6 +235,7 @@ pub(crate) struct RepositoryInferenceReview {
     pub(crate) cell: String,
     pub(crate) expires_at: Option<i64>,
     pub(crate) sources: Vec<ReviewedNamedSource>,
+    pub(crate) oci_tool: Option<area51::hangar_environment::BundledTool>,
 }
 
 #[derive(Clone)]
@@ -151,6 +243,7 @@ pub(crate) struct ContractorInferenceReview {
     pub(crate) review_digest: [u8; 32],
     pub(crate) payload_digest: [u8; 32],
     request: Vec<u8>,
+    checksum: Option<contractor_tool::ContractorChecksumReview>,
 }
 #[derive(Clone)]
 pub(crate) struct ManagedInferenceReview {
@@ -198,6 +291,7 @@ impl SubscriptionApproval {
         })
     }
 
+    #[cfg(test)]
     pub(crate) fn new_repository(
         capsule: &RepositoryCapsule,
         account: &str,
@@ -206,6 +300,29 @@ impl SubscriptionApproval {
         requests: u32,
         confirmed_tokens: u64,
         review: RepositoryInferenceReview,
+    ) -> io::Result<Self> {
+        Self::new_repository_with_tool_result_policy(
+            capsule,
+            account,
+            model,
+            route,
+            requests,
+            confirmed_tokens,
+            review,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn new_repository_with_tool_result_policy(
+        capsule: &RepositoryCapsule,
+        account: &str,
+        model: &str,
+        route: &SubscriptionRoute,
+        requests: u32,
+        confirmed_tokens: u64,
+        review: RepositoryInferenceReview,
+        tool_result: Option<RepositoryToolResultPolicy>,
     ) -> io::Result<Self> {
         if route.endpoint() != OPENAI_RESPONSES_ENDPOINT
             || route.local_fixture_certificate.is_some()
@@ -216,6 +333,7 @@ impl SubscriptionApproval {
                 "repository live approval requires the official Responses route",
             ));
         }
+        require_live_minimum(confirmed_tokens)?;
         Self::repository_approval(
             capsule,
             account,
@@ -224,16 +342,35 @@ impl SubscriptionApproval {
             requests,
             confirmed_tokens,
             review,
-        )
+            tool_result,
+        )?
+        .with_repository_timing(RepositoryTiming::default())
     }
 
-    #[cfg(test)]
     pub(crate) fn repository_fixture(
         capsule: &RepositoryCapsule,
         route: &SubscriptionRoute,
         requests: u32,
         confirmed_tokens: u64,
         review: RepositoryInferenceReview,
+    ) -> io::Result<Self> {
+        Self::repository_fixture_with_tool_result_policy(
+            capsule,
+            route,
+            requests,
+            confirmed_tokens,
+            review,
+            None,
+        )
+    }
+
+    pub(crate) fn repository_fixture_with_tool_result_policy(
+        capsule: &RepositoryCapsule,
+        route: &SubscriptionRoute,
+        requests: u32,
+        confirmed_tokens: u64,
+        review: RepositoryInferenceReview,
+        tool_result: Option<RepositoryToolResultPolicy>,
     ) -> io::Result<Self> {
         let port = route
             .endpoint()
@@ -253,9 +390,11 @@ impl SubscriptionApproval {
             requests,
             confirmed_tokens,
             review,
+            tool_result,
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn repository_approval(
         capsule: &RepositoryCapsule,
         account: &str,
@@ -264,7 +403,19 @@ impl SubscriptionApproval {
         requests: u32,
         confirmed_tokens: u64,
         review: RepositoryInferenceReview,
+        tool_result: Option<RepositoryToolResultPolicy>,
     ) -> io::Result<Self> {
+        if let Some(policy) = &tool_result {
+            policy.validate(capsule, &review)?;
+        }
+        if let Some(input) = capsule.opaque_input()
+            && ((route.local_fixture_certificate.is_none() && tool_result.is_none())
+                || !review.oci_tool.is_some_and(|tool| input.permits_tool(tool)))
+        {
+            return Err(invalid(
+                "opaque inspection requires a pinned loopback recipient or exact bounded result disclosure",
+            ));
+        }
         if account.is_empty()
             || requests < 2
             || confirmed_tokens == 0
@@ -281,8 +432,12 @@ impl SubscriptionApproval {
             return Err(invalid("invalid repository recipient, grants, or limits"));
         }
         let entries = crate::ledger::source_bundle_entries(&review.sources);
-        let initial_request =
-            repository::RepositoryResponses::new(capsule, &entries, model)?.initial_request()?;
+        let initial_request = repository::RepositoryResponses::new(capsule, &entries, model)?
+            .with_environment_tool(selected_repository_tool(
+                review.oci_tool,
+                tool_result.as_ref(),
+            ))?
+            .initial_request()?;
         Ok(Self {
             capsule: capsule.encode()?,
             account: account.to_owned(),
@@ -301,12 +456,199 @@ impl SubscriptionApproval {
                 reviewed: review,
                 initial_request_sha256: Sha256::digest(initial_request).into(),
                 fixture_certificate_sha256: route.local_fixture_certificate,
+                budget: None,
+                timing: None,
+                cutover: None,
+                implementation: None,
+                catalog_review: false,
+                tool_result,
             }),
         })
     }
 
     pub(crate) fn repository_review(&self) -> Option<&RepositoryInferenceReview> {
         self.repository.as_ref().map(|binding| &binding.reviewed)
+    }
+
+    pub(crate) fn repository_catalog_review(&self) -> bool {
+        self.repository
+            .as_ref()
+            .is_some_and(|binding| binding.catalog_review)
+    }
+
+    pub(crate) fn with_repository_catalog_review(mut self) -> io::Result<Self> {
+        let binding = self
+            .repository
+            .as_mut()
+            .ok_or_else(|| invalid("catalog suggestions require a repository recipient"))?;
+        if binding.implementation.is_some() || binding.cutover.is_some() {
+            return Err(invalid(
+                "catalog suggestions are not enabled for these specialized runs",
+            ));
+        }
+        let capsule = RepositoryCapsule::from_bytes(&self.capsule)?;
+        let entries = crate::ledger::source_bundle_entries(&binding.reviewed.sources);
+        let mut state = repository::RepositoryResponses::new(&capsule, &entries, &self.model)?
+            .with_environment_tool(binding.tool())?
+            .with_catalog_review(true)?;
+        if let Some(budget) = binding.budget {
+            state = state.with_budget(self.confirmed_tokens, budget)?;
+        }
+        binding.initial_request_sha256 = Sha256::digest(state.initial_request()?).into();
+        binding.catalog_review = true;
+        Ok(self)
+    }
+
+    pub(crate) fn repository_cutover(&self) -> Option<RepositoryCutoverRecipient> {
+        self.repository.as_ref().and_then(|binding| binding.cutover)
+    }
+
+    pub(crate) fn repository_recipient_is_pinned_loopback(&self) -> bool {
+        self.repository
+            .as_ref()
+            .is_some_and(|binding| binding.fixture_certificate_sha256.is_some())
+    }
+
+    pub(crate) fn repository_tool_result_policy(&self) -> Option<&RepositoryToolResultPolicy> {
+        self.repository
+            .as_ref()
+            .and_then(|binding| binding.tool_result.as_ref())
+    }
+
+    pub(crate) fn repository_execution_tool(
+        &self,
+    ) -> Option<area51::hangar_environment::BundledTool> {
+        self.repository.as_ref().and_then(RepositoryBinding::tool)
+    }
+
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    pub(crate) fn matches_repository_fixture(&self, route: &SubscriptionRoute) -> bool {
+        self.account == LOCAL_NATIVE_ACCOUNT
+            && self.model == LOCAL_NATIVE_MODEL
+            && self.destination == route.endpoint()
+            && self.repository.as_ref().is_some_and(|binding| {
+                binding.fixture_certificate_sha256.is_some()
+                    && binding.fixture_certificate_sha256 == route.local_fixture_certificate
+            })
+    }
+
+    pub(crate) fn implementation_spec(
+        &self,
+    ) -> Option<&crate::ledger::repository_implementation::ImplementationSpec> {
+        self.repository
+            .as_ref()
+            .and_then(|binding| binding.implementation.as_ref())
+    }
+
+    pub(crate) fn with_implementation_spec(
+        mut self,
+        spec: crate::ledger::repository_implementation::ImplementationSpec,
+    ) -> io::Result<Self> {
+        let binding = self
+            .repository
+            .as_mut()
+            .ok_or_else(|| invalid("implementation needs a repository recipient review"))?;
+        let capsule = RepositoryCapsule::from_bytes(&self.capsule)?;
+        let exact_recipient = if spec.hosted {
+            binding.fixture_certificate_sha256.is_none()
+                && self.destination == OPENAI_RESPONSES_ENDPOINT
+        } else {
+            binding.fixture_certificate_sha256.is_some()
+        };
+        if !exact_recipient
+            || binding.cutover.is_some()
+            || binding.budget.is_some()
+            || binding.catalog_review
+            || binding.tool_result.is_some()
+            || binding.reviewed.oci_tool.is_some()
+            || capsule.assignment() != spec.assignment
+            || capsule.opaque_input().is_some()
+            || capsule.patch_grant().is_some()
+        {
+            return Err(invalid(
+                "implementation release does not permit this recipient or tool profile",
+            ));
+        }
+        let entries = crate::ledger::source_bundle_entries(&binding.reviewed.sources);
+        let state = repository::RepositoryResponses::new(&capsule, &entries, &self.model)?
+            .with_implementation_spec(Some(&spec))?;
+        binding.initial_request_sha256 = Sha256::digest(state.initial_request()?).into();
+        binding.implementation = Some(spec);
+        Ok(self)
+    }
+
+    pub(crate) fn with_repository_cutover(
+        mut self,
+        policy: RepositoryCutoverRecipient,
+    ) -> io::Result<Self> {
+        let binding = self
+            .repository
+            .as_mut()
+            .ok_or_else(|| invalid("cutover requires a reviewed repository recipient"))?;
+        let capsule = RepositoryCapsule::from_bytes(&self.capsule)?;
+        capsule.require_single_output()?;
+        if binding.fixture_certificate_sha256.is_none()
+            || binding.reviewed.oci_tool.is_some()
+            || binding.implementation.is_some()
+            || binding.catalog_review
+        {
+            return Err(invalid(
+                "cutover note disclosure requires its pinned local fixture and no active added tool",
+            ));
+        }
+        binding.cutover = Some(policy);
+        let entries = crate::ledger::source_bundle_entries(&binding.reviewed.sources);
+        let mut state = repository::RepositoryResponses::new(&capsule, &entries, &self.model)?
+            .with_cutover(Some(policy))?;
+        if let Some(budget) = binding.budget {
+            state = state.with_budget(self.confirmed_tokens, budget)?;
+        }
+        binding.initial_request_sha256 = Sha256::digest(state.initial_request()?).into();
+        Ok(self)
+    }
+
+    pub(crate) fn with_repository_budget(
+        mut self,
+        budget: crate::budget_policy::BudgetPolicy,
+    ) -> io::Result<Self> {
+        let budget = budget.validate(self.confirmed_tokens)?;
+        let binding = self
+            .repository
+            .as_mut()
+            .ok_or_else(|| invalid("budget extensions require a repository recipient"))?;
+        let capsule = RepositoryCapsule::from_bytes(&self.capsule)?;
+        if binding.implementation.is_some() {
+            return Err(invalid(
+                "implementation fixture uses its fixed reviewed budget",
+            ));
+        }
+        let entries = crate::ledger::source_bundle_entries(&binding.reviewed.sources);
+        let request = repository::RepositoryResponses::new(&capsule, &entries, &self.model)?
+            .with_environment_tool(binding.tool())?
+            .with_cutover(binding.cutover)?
+            .with_catalog_review(binding.catalog_review)?
+            .with_budget(self.confirmed_tokens, budget)?
+            .initial_request()?;
+        binding.initial_request_sha256 = Sha256::digest(request).into();
+        binding.budget = Some(budget);
+        Ok(self)
+    }
+
+    pub(crate) fn repository_budget(&self) -> Option<crate::budget_policy::BudgetPolicy> {
+        self.repository.as_ref().and_then(|binding| binding.budget)
+    }
+
+    pub(crate) fn with_repository_timing(mut self, timing: RepositoryTiming) -> io::Result<Self> {
+        let timing = timing.validate(self.repository_budget().is_some())?;
+        self.repository
+            .as_mut()
+            .ok_or_else(|| invalid("timing policy requires repository inference"))?
+            .timing = Some(timing);
+        Ok(self)
+    }
+
+    pub(crate) fn repository_timing(&self) -> Option<RepositoryTiming> {
+        self.repository.as_ref().and_then(|binding| binding.timing)
     }
 
     pub(crate) fn repository_initial_request_sha256(&self) -> Option<[u8; 32]> {
@@ -368,6 +710,13 @@ impl SubscriptionApproval {
 
     pub(crate) fn limits(&self) -> (u32, u64) {
         (self.requests, self.confirmed_tokens)
+    }
+
+    pub(crate) fn repository_queue_account_key(&self) -> [u8; 32] {
+        let mut hash = Sha256::new();
+        hash.update(b"AREA51 repository account scheduling v1\0");
+        hash.update(self.account.as_bytes());
+        hash.finalize().into()
     }
 
     pub(crate) fn cost_rate_recipient(&self) -> (&str, &str, &str) {
@@ -439,10 +788,30 @@ impl SubscriptionApproval {
     }
 
     pub(crate) fn with_contractor(
+        self,
+        review_digest: [u8; 32],
+        payload_digest: [u8; 32],
+        capsule: &TaskCapsule,
+    ) -> io::Result<Self> {
+        self.with_contractor_review(review_digest, payload_digest, capsule, None)
+    }
+
+    pub(crate) fn with_contractor_checksum(
+        self,
+        review_digest: [u8; 32],
+        payload_digest: [u8; 32],
+        capsule: &TaskCapsule,
+        checksum: contractor_tool::ContractorChecksumReview,
+    ) -> io::Result<Self> {
+        self.with_contractor_review(review_digest, payload_digest, capsule, Some(checksum))
+    }
+
+    fn with_contractor_review(
         mut self,
         review_digest: [u8; 32],
         payload_digest: [u8; 32],
         capsule: &TaskCapsule,
+        checksum: Option<contractor_tool::ContractorChecksumReview>,
     ) -> io::Result<Self> {
         let mut capsule_bytes = Vec::new();
         capsule.write(&mut capsule_bytes)?;
@@ -463,13 +832,35 @@ impl SubscriptionApproval {
         let mut request: Value = serde_json::from_slice(&p::contractor_request(Some(capsule)))?;
         request["model"] = json!(self.model);
         let request = serde_json::to_vec(&request)?;
-        if self.requests != 1 || request.len() > MAX_SUBSCRIPTION_REQUEST_BYTES {
+        let request = if let Some(policy) = &checksum {
+            if self.destination != OPENAI_RESPONSES_ENDPOINT || self.requests != 2 {
+                return Err(invalid(
+                    "Contractor checksum review requires the exact two-request OpenAI route",
+                ));
+            }
+            if policy.probe
+                != area51::contractor_tool_result::ProbeKind::from_brief(capsule.brief())
+            {
+                return Err(invalid(
+                    "Contractor result kind differs from the reviewed Assignment",
+                ));
+            }
+            policy.initial_request(&request)?
+        } else if self.requests == 1 {
+            request
+        } else {
+            return Err(invalid(
+                "invalid managed Contractor inference request count",
+            ));
+        };
+        if request.len() > MAX_SUBSCRIPTION_REQUEST_BYTES {
             return Err(invalid("invalid managed Contractor inference review"));
         }
         self.contractor = Some(ContractorInferenceReview {
             review_digest,
             payload_digest,
             request,
+            checksum,
         });
         Ok(self)
     }
@@ -480,6 +871,10 @@ impl SubscriptionApproval {
 
     pub(crate) fn contractor_request(&self) -> Option<&[u8]> {
         self.contractor().map(|review| review.request.as_slice())
+    }
+
+    pub(crate) fn contractor_checksum(&self) -> Option<&contractor_tool::ContractorChecksumReview> {
+        self.contractor()?.checksum.as_ref()
     }
 
     pub(crate) fn archive(&self) -> Option<&ReviewedArchive> {
@@ -621,6 +1016,9 @@ impl SubscriptionApproval {
                     hex(&contractor.review_digest), hex(&contractor.payload_digest),
                     std::str::from_utf8(&contractor.request).map_err(io::Error::other)?,
                 ));
+                if let Some(checksum) = &contractor.checksum {
+                    review.push_str(&checksum.review_line());
+                }
                 return Ok(review);
             }
             review.push_str("Tools workspace.write_file and workspace.finish\n");
@@ -691,8 +1089,40 @@ impl SubscriptionApproval {
         let capsule = RepositoryCapsule::from_bytes(&self.capsule)?;
         let reviewed = &binding.reviewed;
         let entries = crate::ledger::source_bundle_entries(&reviewed.sources);
-        let initial = repository::RepositoryResponses::new(&capsule, &entries, &self.model)?
-            .initial_request()?;
+        let mut state = repository::RepositoryResponses::new(&capsule, &entries, &self.model)?
+            .with_environment_tool(binding.tool())?
+            .with_cutover(binding.cutover)?
+            .with_catalog_review(binding.catalog_review)?
+            .with_implementation_spec(binding.implementation.as_ref())?;
+        let mut policy_line = binding.timing.map_or_else(String::new, |policy| {
+            format!("Inference timeout {} seconds per request | worker wall timeout {} seconds | timeout after token extension {:?} seconds\n",
+                policy.request_seconds, policy.worker_seconds, policy.after_token_extension_seconds)
+        });
+        if let Some(budget) = binding.budget {
+            state = state.with_budget(self.confirmed_tokens, budget)?;
+            policy_line.push_str(&format!(
+                "Token extensions {} | maximum total {} | maximum extension requests {}\n",
+                budget.mode.label(),
+                budget.max_total_tokens,
+                budget.max_requests
+            ));
+        }
+        if let Some(cutover) = binding.cutover {
+            policy_line.push_str(&format!(
+                "Reviewed OCI target {} | exact continuation note SHA-256 {} | loopback only; note may be sent only after verified restore. No previous transcript is inherited.\n",
+                crate::package_release::digest_hex(&cutover.target),
+                crate::package_release::digest_hex(&cutover.note_sha256),
+            ));
+        }
+        if binding.catalog_review {
+            policy_line.push_str("Tool catalog suggestions are review only. They do not prepare, fetch, install or activate anything.\n");
+        }
+        if let Some(spec) = binding.implementation.as_ref() {
+            policy_line.push_str(&format!("Exact implementation spec release SHA-256 {} from Clearance {} | payload SHA-256 {}\n",
+                crate::package_release::digest_hex(&spec.review),spec.clearance,crate::package_release::digest_hex(&spec.digest)));
+        }
+        let request_limit = repository::request_byte_limit(&capsule);
+        let initial = state.initial_request()?;
         let initial_text = std::str::from_utf8(&initial)
             .map_err(|_| invalid("repository initial request is not UTF-8"))?;
         let purpose = if binding.fixture_certificate_sha256.is_some() {
@@ -700,10 +1130,34 @@ impl SubscriptionApproval {
         } else {
             "Managed synthetic repository approved external disclosure"
         };
-        use repository::{MAX_EVENT_BYTES, MAX_LINE_BYTES, MAX_STREAM_BYTES};
+        if let Some(input) = capsule.opaque_input() {
+            if let Some(policy) = &binding.tool_result {
+                policy_line.push_str(&format!(
+                    "Opaque input remains guest-only. Reviewed tool result disclosure: {}\nOnly the exact reviewed bounded text projection from the current activation may be sent. No original bytes or hex window.\n",
+                    serde_json::to_string(policy)?
+                ));
+            } else if let Some(window) = input.window() {
+                policy_line.push_str(&format!("Opaque input: guest-only bytes. This pinned loopback recipient may receive only the approved hexadecimal window at offset {} with {} bytes and verified SHA-256 {}. The initial context has no opaque name, digest or bytes.\n", window.offset(), window.length(), crate::package_release::digest_hex(window.sha256())));
+            } else {
+                policy_line.push_str("Opaque input: guest-only bytes. This pinned loopback recipient may receive only the verified SHA-256 observation. The initial model context has no opaque name, digest or bytes.\n");
+            }
+        } else if let Some(policy) = &binding.tool_result {
+            policy_line.push_str(&format!(
+                "Reviewed tool result disclosure: {}\nOnly the exact reviewed checksum projection from the current activation may be sent.\n",
+                serde_json::to_string(policy)?
+            ));
+            if reviewed.oci_tool.is_none() {
+                policy_line.push_str("Tool activation additionally requires a separate exact Director approval within the running Hangar. This recipient policy alone cannot activate the tool.\n");
+            }
+        }
+        let repository::RepositoryStreamLimits {
+            line: line_limit,
+            event: event_limit,
+            stream: stream_limit,
+        } = repository::RepositoryStreamLimits::for_capsule(&capsule);
         let hex = crate::package_release::digest_hex;
         Ok(format!(
-            "Subscription Responses repository approval v1\n{purpose}\nAssignment {} | Program {:?} | Cell {:?}\nDirector {}\nAssignment review SHA-256 {}\nPackage manifest SHA-256 {}\nPolicy {} | Assignment expiry {:?}\nCapsule SHA-256 {}\nAccount {:?}\nModel {:?}\nDestination {:?}\nFixture TLS certificate SHA-256 {:?}\nRequests {} | confirmed token threshold {}\nRequest bytes {MAX_SUBSCRIPTION_REQUEST_BYTES} | stream bytes {MAX_STREAM_BYTES} | line bytes {MAX_LINE_BYTES} | event bytes {MAX_EVENT_BYTES}\nThe threshold is local. The provider can consume more than the threshold in one response.\nInitial request SHA-256 {}\nExact initial request {:?}\nLater requests preserve the reviewed context and add at most the immediately preceding confirmed tool call and its verified result.\n",
+            "Subscription Responses repository approval v1\n{purpose}\nAssignment {} | Program {:?} | Cell {:?}\nDirector {}\nAssignment review SHA-256 {}\nPackage manifest SHA-256 {}\nPolicy {} | Assignment expiry {:?}\nCapsule SHA-256 {}\nAccount {:?}\nModel {:?}\nDestination {:?}\nFixture TLS certificate SHA-256 {:?}\nRequests {} | confirmed token threshold {}\n{policy_line}Request bytes {request_limit} | stream bytes {stream_limit} | line bytes {line_limit} | event bytes {event_limit}\nThe threshold is local. The provider can consume more than the threshold in one response.\nInitial request SHA-256 {}\nExact initial request {:?}\nLater requests preserve the reviewed context and add at most the immediately preceding confirmed tool call and its verified result.\n",
             capsule.assignment(),
             reviewed.program,
             reviewed.cell,
@@ -782,6 +1236,7 @@ pub struct ResponsesProvider<'gate> {
     subscription: Option<Subscription>,
     stop_watch: Option<(Ledger, i64)>,
     disclosure_gate: Option<(i64, &'gate dyn ManagedRunGate)>,
+    repository_deadline: Option<Instant>,
     last_call: Option<Value>,
     pub usage: Usage,
 }
@@ -830,6 +1285,7 @@ impl<'gate> ResponsesProvider<'gate> {
             subscription: None,
             stop_watch: None,
             disclosure_gate: None,
+            repository_deadline: None,
             last_call: None,
             usage: Usage::default(),
         })
@@ -926,6 +1382,7 @@ impl<'gate> ResponsesProvider<'gate> {
             }),
             stop_watch: None,
             disclosure_gate,
+            repository_deadline: None,
             last_call: None,
             usage,
         })
@@ -1224,12 +1681,20 @@ impl ResponsesProvider<'_> {
         emit: &mut dyn FnMut(ModelEvent<'_>) -> io::Result<()>,
     ) -> io::Result<(Value, Option<i64>)> {
         let body = prepared.body();
+        let mut stream_limits = repository::RepositoryStreamLimits::LEGACY;
         if let Some(subscription) = &self.subscription {
             let approval = subscription.journal.approval();
             if approval.repository.is_some() != matches!(prepared, PreparedTurn::Repository(_)) {
                 return Err(invalid("Responses request purpose differs from approval"));
             }
-            if body.len() > MAX_SUBSCRIPTION_REQUEST_BYTES {
+            let request_limit = if matches!(prepared, PreparedTurn::Repository(_)) {
+                let capsule = RepositoryCapsule::from_bytes(&approval.capsule)?;
+                stream_limits = repository::RepositoryStreamLimits::for_capsule(&capsule);
+                repository::request_byte_limit(&capsule)
+            } else {
+                MAX_SUBSCRIPTION_REQUEST_BYTES
+            };
+            if body.len() > request_limit {
                 return Err(invalid("subscription request body exceeded its limit"));
             }
             if jsonwebtoken::get_current_timestamp() >= subscription.credential.expires_at {
@@ -1240,7 +1705,11 @@ impl ResponsesProvider<'_> {
                 .completed_requests
                 .saturating_add(self.usage.unconfirmed_requests)
                 >= approval.requests
-                || self.usage.input.saturating_add(self.usage.output) >= approval.confirmed_tokens
+                || self.usage.input.saturating_add(self.usage.output)
+                    >= subscription
+                        .journal
+                        .effective_token_limit()
+                        .map_err(|error| io::Error::other(error.to_string()))?
                 || self.usage.unconfirmed_requests != 0
             {
                 return Err(invalid(
@@ -1255,8 +1724,33 @@ impl ResponsesProvider<'_> {
         // A request owns its transport. When the stream or callback fails, no
         // pooled connection from this request survives the return.
         let agent: ureq::Agent = self.config.clone().into();
-        let mut request = agent
-            .post(&self.endpoint)
+        let request = agent.post(&self.endpoint);
+        let request = if let Some(sub) = &self.subscription
+            && let Some(timing) = sub.journal.approval().repository_timing()
+        {
+            let effective = sub
+                .journal
+                .effective_token_limit()
+                .map_err(|error| io::Error::other(error.to_string()))?;
+            let raised = effective > sub.journal.approval().confirmed_tokens;
+            let mut timeout = Duration::from_secs(u64::from(timing.request_seconds(raised)));
+            if let Some(deadline) = self.repository_deadline {
+                let remaining = deadline
+                    .checked_duration_since(Instant::now())
+                    .filter(|duration| !duration.is_zero())
+                    .ok_or_else(|| {
+                        io::Error::new(
+                            io::ErrorKind::TimedOut,
+                            "repository worker wall time exhausted",
+                        )
+                    })?;
+                timeout = timeout.min(remaining);
+            }
+            request.config().timeout_global(Some(timeout)).build()
+        } else {
+            request
+        };
+        let mut request = request
             .header("Content-Type", "application/json")
             .header("Accept", "text/event-stream");
         if let Some(sub) = &self.subscription {
@@ -1273,6 +1767,15 @@ impl ResponsesProvider<'_> {
             sub.journal.require_current()?;
         }
         let receive = || {
+            if self
+                .repository_deadline
+                .is_some_and(|deadline| Instant::now() >= deadline)
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "repository worker wall deadline elapsed before dispatch",
+                ));
+            }
             let disclosure_lease = if let Some((execution, gate)) = self.disclosure_gate {
                 gate.authorize_disclosure(execution, body)
                     .map_err(|error| {
@@ -1336,6 +1839,7 @@ impl ResponsesProvider<'_> {
                 PreparedTurn::Repository(_) => repository::read_repository_response(
                     &mut BufReader::new(reply.body_mut().as_reader()),
                     missing_type,
+                    stream_limits,
                     emit,
                 ),
                 PreparedTurn::Legacy { .. } => read_response(
@@ -1373,10 +1877,13 @@ impl ResponsesProvider<'_> {
             self.usage.completed_requests += 1;
             self.usage.unconfirmed_requests -= 1;
         }
-        if self.subscription.as_ref().is_some_and(|subscription| {
-            self.usage.input.saturating_add(self.usage.output)
-                > subscription.journal.approval().confirmed_tokens
-        }) {
+        if let Some(subscription) = &self.subscription
+            && self.usage.input.saturating_add(self.usage.output)
+                > subscription
+                    .journal
+                    .effective_token_limit()
+                    .map_err(|error| io::Error::other(error.to_string()))?
+        {
             return Err(invalid(
                 "subscription usage exceeded its confirmed token budget",
             ));
@@ -2020,7 +2527,85 @@ pub(crate) struct ContractorResponses {
     pub(crate) credential: SubscriptionCredential,
 }
 
+pub(crate) struct ContractorChecksumTurn {
+    first: i64,
+    pub(crate) call: contractor_tool::CodexChecksumCall,
+}
+
 impl ContractorResponses {
+    pub(crate) fn checksum_first(
+        &self,
+        state: &Path,
+        execution: i64,
+        journal: &mut InferenceJournal,
+        broker: &mut impl Write,
+    ) -> crate::Result<ContractorChecksumTurn> {
+        let _policy = self
+            .approval
+            .contractor_checksum()
+            .ok_or("missing Contractor tool result recipient")?;
+        let body = self
+            .approval
+            .contractor_request()
+            .ok_or("missing Contractor initial request")?;
+        let mut first = None;
+        let (terminal, input, output) = self.exchange_reviewed(
+            state,
+            execution,
+            journal,
+            jsonwebtoken::get_current_timestamp,
+            |journal| {
+                let request = journal.begin_request(body)?;
+                first = Some(request);
+                Ok((request, body.to_vec()))
+            },
+        )?;
+        let call = contractor_tool::CodexChecksumCall::from_completed(&terminal, _policy.probe)?;
+        self.write_reviewed_events(journal, broker, call.guest_events(input, output))?;
+        Ok(ContractorChecksumTurn {
+            first: first.ok_or("missing confirmed Contractor request")?,
+            call,
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn checksum_continue<Wire: Write>(
+        &self,
+        state: &Path,
+        execution: i64,
+        journal: &mut InferenceJournal,
+        broker: &mut Wire,
+        turn: &ContractorChecksumTurn,
+        result: ([u8; 16], [u8; 32]),
+        release_to_guest_and_check: impl FnOnce(&mut Wire) -> crate::Result<()>,
+        validate_artifact: impl FnOnce(&[u8]) -> crate::Result<()>,
+    ) -> crate::Result<String> {
+        let (terminal, input, output) = self.exchange_reviewed(
+            state,
+            execution,
+            journal,
+            jsonwebtoken::get_current_timestamp,
+            |journal| {
+                // Reserve the exact result and recheck its grant before the
+                // adapter can put it in the isolated app-server continuation.
+                let reserved = journal.begin_contractor_checksum_request(
+                    turn.first, result.0, &turn.call, result.1,
+                )?;
+                journal.require_current()?;
+                release_to_guest_and_check(broker)?;
+                Ok(reserved)
+            },
+        )?;
+        let text = contractor_completion(&terminal)?;
+        validate_artifact(text.as_bytes())?;
+        self.write_reviewed_events(
+            journal,
+            broker,
+            contractor_artifact_events(text, input, output),
+        )?;
+        Ok(text.to_owned())
+    }
+
     pub(crate) fn require_recipient(&self) -> io::Result<()> {
         self.require_recipient_at(jsonwebtoken::get_current_timestamp())
     }
@@ -2064,14 +2649,41 @@ impl ContractorResponses {
         journal: &mut InferenceJournal,
         broker: &mut impl Write,
         validate_artifact: impl FnOnce(&[u8]) -> crate::Result<()>,
-        mut now: impl FnMut() -> u64,
+        now: impl FnMut() -> u64,
     ) -> crate::Result<String> {
-        self.require_recipient_at(now())?;
-        journal.require_binding(execution, &self.approval)?;
+        if self.approval.contractor_checksum().is_some() {
+            return Err(
+                "Contractor checksum approval requires the separate two-request broker".into(),
+            );
+        }
         let body = self
             .approval
             .contractor_request()
             .expect("validated Contractor review");
+        let (terminal, input, output) =
+            self.exchange_reviewed(state, execution, journal, now, |journal| {
+                Ok((journal.begin_request(body)?, body.to_vec()))
+            })?;
+        let text = contractor_completion(&terminal)?;
+        validate_artifact(text.as_bytes())?;
+        self.write_reviewed_events(
+            journal,
+            broker,
+            contractor_artifact_events(text, input, output),
+        )?;
+        Ok(text.to_owned())
+    }
+
+    fn exchange_reviewed(
+        &self,
+        state: &Path,
+        execution: i64,
+        journal: &mut InferenceJournal,
+        mut now: impl FnMut() -> u64,
+        reserve: impl FnOnce(&mut InferenceJournal) -> crate::Result<(i64, Vec<u8>)>,
+    ) -> crate::Result<(Value, u64, u64)> {
+        self.require_recipient_at(now())?;
+        journal.require_binding(execution, &self.approval)?;
         let agent: ureq::Agent = self.route.config.clone().into();
         let request = agent
             .post(&self.route.endpoint)
@@ -2079,13 +2691,13 @@ impl ContractorResponses {
             .header("Accept", "text/event-stream")
             .header("Authorization", self.credential.authorization_header()?);
         let mut watch = Ledger::open_inference_stop_watch(state)?;
-        let receipt = journal.begin_request(body)?;
+        let (receipt, body) = reserve(journal)?;
         let terminal = receive_until_stopped(&mut watch, execution, agent, || {
             // The ledger reservation and stop-watch setup can outlast the token.
             journal.require_current()?;
             self.require_recipient_at(now())?;
             let mut reply = request
-                .send(body)
+                .send(body.as_slice())
                 .map_err(|_| io::Error::other("Contractor Responses transport failed"))?;
             if reply.status() != 200 {
                 return Err(responses_rejection(
@@ -2112,9 +2724,16 @@ impl ContractorResponses {
         if usage.input.saturating_add(usage.output) > self.approval.confirmed_tokens {
             return Err("Contractor Responses usage exceeded the confirmed token budget".into());
         }
-        let text = contractor_completion(&terminal)?;
-        validate_artifact(text.as_bytes())?;
-        for event in contractor_artifact_events(text, input, output) {
+        Ok((terminal, input, output))
+    }
+
+    fn write_reviewed_events(
+        &self,
+        journal: &InferenceJournal,
+        broker: &mut impl Write,
+        events: impl IntoIterator<Item = Value>,
+    ) -> crate::Result<()> {
+        for event in events {
             let line = format!("data: {event}\n");
             for payload in [line.as_bytes(), b"\n"] {
                 let mut frame = vec![CONTRACTOR_STREAM];
@@ -2126,7 +2745,7 @@ impl ContractorResponses {
         }
         journal.require_current()?;
         broker.write_all(&[CONTRACTOR_STREAM_END])?;
-        Ok(text.to_owned())
+        Ok(())
     }
 }
 
@@ -2156,6 +2775,11 @@ pub(crate) enum ContractorReply {
     Stall,
     Spawn,
     Artifact(String),
+    #[cfg(any(
+        all(target_os = "linux", target_arch = "x86_64"),
+        all(target_os = "macos", target_arch = "aarch64")
+    ))]
+    EnvironmentRequest,
 }
 
 pub(crate) fn contractor_fixture(
@@ -2208,10 +2832,40 @@ pub(crate) fn contractor_fixture(
         }
         spawn_frames.push(json!({"type":"response.completed","response":{"id":"resp_area51",
             "status":"completed","output":calls,"usage":{"input_tokens":12,"output_tokens":5,"total_tokens":17}}}));
+        #[cfg(any(
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "macos", target_arch = "aarch64")
+        ))]
+        let environment_frames = {
+            use area51::protocol::{
+                CONTRACTOR_ENVIRONMENT_CALL, CONTRACTOR_ENVIRONMENT_REASON,
+                CONTRACTOR_ENVIRONMENT_TOOL,
+            };
+            let mut call = json!({"id":"fc_area51_environment","type":"function_call","name":CONTRACTOR_ENVIRONMENT_TOOL,
+                "call_id":CONTRACTOR_ENVIRONMENT_CALL,"arguments":"","status":"in_progress"});
+            let added = json!({"type":"response.output_item.added","output_index":0,"item":call});
+            call["arguments"] = json!(
+                json!({"catalog_key":"checksum.sha256","reason":CONTRACTOR_ENVIRONMENT_REASON})
+                    .to_string()
+            );
+            call["status"] = json!("completed");
+            [
+                frames[0].clone(),
+                added,
+                json!({"type":"response.output_item.done","output_index":0,"item":call}),
+                json!({"type":"response.completed","response":{"id":"resp_area51_environment",
+                "status":"completed","output":[call],"usage":{"input_tokens":12,"output_tokens":5,"total_tokens":17}}}),
+            ]
+        };
         let selected = match reply {
             ContractorReply::Complete | ContractorReply::Artifact(_) => &frames[..],
             ContractorReply::Stall => &frames[..3],
             ContractorReply::Spawn => &spawn_frames[..],
+            #[cfg(any(
+                all(target_os = "linux", target_arch = "x86_64"),
+                all(target_os = "macos", target_arch = "aarch64")
+            ))]
+            ContractorReply::EnvironmentRequest => &environment_frames[..],
         };
         let body: String = selected
             .iter()

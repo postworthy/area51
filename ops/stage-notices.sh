@@ -63,14 +63,19 @@ EOF
         local version=1.96.0 arch="${guest_target%%-*}"
         local rustc_root="$stage/rustc-$version-$guest_target"
         local rust_std_root="$stage/rust-std-$version-$guest_target"
+        local cargo_root="$stage/cargo-$version-$guest_target"
         local rust_notices="$notices/rustc-$version"
         local std_notices="$notices/rust-std-$version"
+        local cargo_notices="$notices/cargo-$version"
         local musl_notices="$notices/musl-1.2.5-r24"
         local gcc_notices="$notices/libgcc-15.2.0-r2"
-        mkdir -p -- "$rust_notices/licenses" "$std_notices" "$musl_notices" "$gcc_notices"
+        mkdir -p -- "$rust_notices/licenses" "$std_notices" "$cargo_notices" "$musl_notices" "$gcc_notices"
         for name in LICENSE-APACHE LICENSE-MIT COPYRIGHT git-commit-hash; do
             copy_notice "$rustc_root/$name" "$rust_notices/"
             copy_notice "$rust_std_root/$name" "$std_notices/"
+        done
+        for name in LICENSE-APACHE LICENSE-MIT git-commit-hash; do
+            copy_notice "$cargo_root/$name" "$cargo_notices/"
         done
         local rust_doc="$rustc_root/rustc/share/doc/rust"
         for name in COPYRIGHT.html COPYRIGHT-library.html; do
@@ -98,10 +103,11 @@ EOF
             9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74 "$gcc_notices/COPYING.RUNTIME"
         cat >> "$notices/SOURCES.txt" <<EOF
 
-Optional compiler: Rust $version and target standard library
+Optional compiler: Rust $version, Cargo, and target standard library
 https://github.com/rust-lang/rust/tree/$version
 https://static.rust-lang.org/dist/2026-05-28/
-Distributions: rustc-$version-$guest_target and rust-std-$version-$guest_target
+Distributions: rustc-$version-$guest_target, rust-std-$version-$guest_target,
+and cargo-$version-$guest_target
 Compiler copyright reports include constituent dependency and LLVM terms.
 
 Alpine v3.23 musl 1.2.5-r24 and libgcc 15.2.0-r2
@@ -113,6 +119,21 @@ https://gcc.gnu.org/pub/gcc/releases/gcc-15.2.0/
 PKGINFO files record the actual selected Alpine binaries. The upstream
 GCC texts accompany that metadata pending review of the exact runtime
 and patched source.
+EOF
+    fi
+
+    if "${assembly_python:-false}"; then
+        local python_notices="$notices/python-3.13.18"
+        mkdir -p "$python_notices"
+        copy_notice "$stage/python-dist/python/PYTHON.json" "$python_notices/"
+        for path in "$stage/python-dist/python/licenses"/LICENSE.*.txt; do
+            copy_notice "$path" "$python_notices/"
+        done
+        cat >> "$notices/SOURCES.txt" <<EOF
+
+Optional Assembly Python: CPython 3.13.18, python-build-standalone 20261201
+https://github.com/astral-sh/python-build-standalone/releases/tag/20261201
+Static musl interpreter and a standard-library source zip, no site packages.
 EOF
     fi
 

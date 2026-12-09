@@ -47,6 +47,34 @@ CREATE TABLE named_source_disclosures (
 ) STRICT;
 ";
 
+pub(super) fn migrate_repository_source_capacity(tx: &Transaction<'_>) -> Result<()> {
+    let max = source_bundle::MAX_REPOSITORY_SOURCE_BYTES;
+    tx.pragma_update(None, "defer_foreign_keys", true)?;
+    // Copy exact rows. The child tables still reference named_source_revisions.
+    tx.execute_batch(&format!(
+        "CREATE TABLE named_source_revisions_next (
+            program TEXT NOT NULL, cell TEXT NOT NULL, name TEXT NOT NULL,
+            revision INTEGER NOT NULL CHECK(revision > 0),
+            body TEXT NOT NULL CHECK(length(CAST(body AS BLOB)) BETWEEN 1 AND {max}),
+            digest BLOB NOT NULL CHECK(length(digest) = 32),
+            PRIMARY KEY(program, cell, name, revision),
+            FOREIGN KEY(program, cell) REFERENCES cells(program, name)
+         ) STRICT;
+         INSERT INTO named_source_revisions_next SELECT * FROM named_source_revisions;
+         DROP TABLE named_source_revisions;
+         ALTER TABLE named_source_revisions_next RENAME TO named_source_revisions;
+         CREATE TRIGGER named_source_revision_no_update BEFORE UPDATE ON named_source_revisions
+            BEGIN SELECT RAISE(ABORT, 'named source revision is immutable'); END;
+         CREATE TRIGGER named_source_revision_no_delete BEFORE DELETE ON named_source_revisions
+            BEGIN SELECT RAISE(ABORT, 'named source revision is immutable'); END;"
+    ))?;
+    if tx.prepare("PRAGMA foreign_key_check")?.exists([])? {
+        return Err("named source migration detected an invalid foreign key".into());
+    }
+    tx.pragma_update(None, "defer_foreign_keys", false)?;
+    Ok(())
+}
+
 pub(super) const CHECKPOINT_ORIGINS_SCHEMA: &str = "
 CREATE TABLE named_source_checkpoint_origins (
     program TEXT NOT NULL,
@@ -94,6 +122,23 @@ impl Ledger {
         sources: &[SourceEntry<'_>],
     ) -> Result<()> {
         source_bundle::validate(sources)?;
+        self.publish_validated_named_sources(scope, sources)
+    }
+
+    pub(crate) fn publish_checkout_sources(
+        &self,
+        scope: Scope<&str>,
+        sources: &[SourceEntry<'_>],
+    ) -> Result<()> {
+        source_bundle::validate_checkout(sources)?;
+        self.publish_validated_named_sources(scope, sources)
+    }
+
+    fn publish_validated_named_sources(
+        &self,
+        scope: Scope<&str>,
+        sources: &[SourceEntry<'_>],
+    ) -> Result<()> {
         self.require_cell(scope)?;
         let tx = Transaction::new_unchecked(&self.0, TransactionBehavior::Immediate)?;
         for (target, bytes) in sources {
@@ -138,6 +183,42 @@ impl Ledger {
             .map(|target| reviewable(&self.0, scope, target))
             .collect::<Result<Vec<_>>>()?;
         source_bundle::validate(&entries(&reviewed))?;
+        Ok(reviewed)
+    }
+
+    pub(crate) fn reviewable_repository_sources(
+        &self,
+        scope: Scope<&str>,
+        targets: &[NamedSourceRevision],
+    ) -> Result<Vec<ReviewedNamedSource>> {
+        self.reviewable_repository_sources_for(scope, targets, false)
+    }
+
+    pub(crate) fn reviewable_repository_sources_for(
+        &self,
+        scope: Scope<&str>,
+        targets: &[NamedSourceRevision],
+        patch: bool,
+    ) -> Result<Vec<ReviewedNamedSource>> {
+        let max_inputs = if patch {
+            area51::repository_capsule::MAX_PATCH_INPUTS
+        } else {
+            source_bundle::MAX_BUNDLE_FILES
+        };
+        if !(1..=max_inputs).contains(&targets.len())
+            || targets.windows(2).any(|p| p[0].name() >= p[1].name())
+        {
+            return Err("repository input paths must be bounded, unique, and ordered".into());
+        }
+        let reviewed = targets
+            .iter()
+            .map(|target| reviewable(&self.0, scope, target))
+            .collect::<Result<Vec<_>>>()?;
+        if patch {
+            source_bundle::validate_patch_sources(&entries(&reviewed))?;
+        } else {
+            source_bundle::validate_repository(&entries(&reviewed))?;
+        }
         Ok(reviewed)
     }
 

@@ -5,14 +5,32 @@ use std::{
     path::Path,
 };
 
-use super::{Runtime, Worker, WorkerTiming};
+use super::{Runtime, Worker, WorkerFiles, WorkerTiming};
 use crate::{Result, scratch::RunDirectory};
 
 pub(super) enum ManagedPayload<'a> {
     Plain,
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    OciAppleFixture(&'a std::fs::File),
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    OciAppleProvisioner(&'a std::fs::File),
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    OciProbe(
+        &'a std::fs::File,
+        crate::krun::OciDiskPin,
+        Option<super::OciLaunchGate<'a>>,
+    ),
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    OciPackageBuilder(
+        &'a std::fs::File,
+        crate::krun::OciDiskPin,
+        crate::oci_catalog::LaunchGate<'a>,
+    ),
+    ReviewedRepository(u32),
     Compiler(&'a Path),
     Codex(&'a crate::contractor_import::CodexSource),
     ImportedClaude(&'a crate::contractor_import::ClaudeSource),
+    ClaudeOciFixture(&'a crate::contractor_import::ClaudeSource),
     ImportedClaudeLoginFixture(
         &'a crate::contractor_import::ClaudeSource,
         Option<&'a std::fs::File>,
@@ -32,6 +50,18 @@ pub(super) enum ManagedPayload<'a> {
     ClaudeLoginOpener(crate::krun::ClaudePreflightFiles<'a>),
     #[cfg(target_os = "linux")]
     ClaudeTerminal,
+}
+
+/// An ordinary guest disk is read-only. The disposable package builder
+/// can carry a distinct verified writable copy, never a workload backing.
+#[derive(Clone, Copy)]
+pub(super) struct OciBacking<'a> {
+    pub(super) disk: &'a std::fs::File,
+    pub(super) pin: crate::krun::OciDiskPin,
+    pub(super) provisioned: bool,
+    pub(super) package_builder: bool,
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    pub(super) catalog_reviewed: bool,
 }
 
 pub(super) struct LaunchCanaries {
@@ -65,6 +95,7 @@ pub(super) trait IsolationBackend {
 pub(super) struct LibkrunIsolation<'a> {
     runtime: &'a Runtime,
     worker: &'a Path,
+    oci: Option<OciBacking<'a>>,
 }
 
 impl<'a> LibkrunIsolation<'a> {
@@ -75,7 +106,16 @@ impl<'a> LibkrunIsolation<'a> {
         if runtime.generation.is_none() {
             return Err("managed runtime has no verified installation generation".into());
         }
-        Ok(Self { runtime, worker })
+        Ok(Self {
+            runtime,
+            worker,
+            oci: None,
+        })
+    }
+
+    pub(super) fn with_oci(mut self, backing: OciBacking<'a>) -> Self {
+        self.oci = Some(backing);
+        self
     }
 }
 
@@ -83,8 +123,67 @@ impl IsolationBackend for LibkrunIsolation<'_> {
     type Session = Worker;
 
     fn start(&self, launch: PreparedLaunch<'_>) -> Result<Worker> {
+        let oci = match &launch.payload {
+            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+            ManagedPayload::OciAppleFixture(disk) if self.oci.is_none() => Some(OciBacking {
+                disk,
+                pin: crate::krun::OciDiskPin::apple_fixture()?,
+                provisioned: false,
+                package_builder: false,
+                catalog_reviewed: false,
+            }),
+            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+            ManagedPayload::OciAppleProvisioner(disk) if self.oci.is_none() => Some(OciBacking {
+                disk,
+                pin: crate::krun::OciDiskPin::apple_provisioner()?,
+                provisioned: true,
+                package_builder: false,
+                catalog_reviewed: false,
+            }),
+            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+            ManagedPayload::OciAppleFixture(_) | ManagedPayload::OciAppleProvisioner(_) => {
+                return Err("the Apple OCI fixture cannot attach an additional disk".into());
+            }
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            ManagedPayload::OciProbe(disk, pin, gate) if self.oci.is_none() => Some(OciBacking {
+                disk,
+                pin: *pin,
+                provisioned: matches!(
+                    gate,
+                    Some(super::OciLaunchGate::Research {
+                        provisioned: true,
+                        ..
+                    })
+                ),
+                package_builder: false,
+            }),
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            ManagedPayload::OciPackageBuilder(disk, pin, _) if self.oci.is_none() => {
+                Some(OciBacking {
+                    disk,
+                    pin: *pin,
+                    provisioned: true,
+                    package_builder: true,
+                })
+            }
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            ManagedPayload::OciProbe(..) | ManagedPayload::OciPackageBuilder(..) => {
+                return Err("the OCI fixture cannot attach an additional backing disk".into());
+            }
+            _ => self.oci,
+        };
+        let repository_alarm = match launch.payload {
+            ManagedPayload::ReviewedRepository(seconds) => Some(seconds),
+            _ => None,
+        };
         let (compiler, contractor) = match launch.payload {
-            ManagedPayload::Plain => (None, None),
+            ManagedPayload::Plain | ManagedPayload::ReviewedRepository(_) => (None, None),
+            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+            ManagedPayload::OciAppleFixture(_) | ManagedPayload::OciAppleProvisioner(_) => {
+                (None, None)
+            }
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            ManagedPayload::OciProbe(..) | ManagedPayload::OciPackageBuilder(..) => (None, None),
             ManagedPayload::Compiler(path) => (Some(path), None),
             ManagedPayload::Codex(source) => (
                 None,
@@ -102,6 +201,10 @@ impl IsolationBackend for LibkrunIsolation<'_> {
                 Some(super::ContractorPayload::ImportedClaude(
                     source, false, None,
                 )),
+            ),
+            ManagedPayload::ClaudeOciFixture(source) => (
+                None,
+                Some(super::ContractorPayload::ClaudeOciFixture(source)),
             ),
             ManagedPayload::ImportedClaudeLoginFixture(source, terminal) => (
                 None,
@@ -137,11 +240,15 @@ impl IsolationBackend for LibkrunIsolation<'_> {
             self.runtime,
             self.worker,
             launch.directory,
-            compiler,
-            contractor,
+            WorkerFiles {
+                compiler,
+                contractor,
+                oci,
+            },
             WorkerTiming {
                 live_qualification: false,
                 reviewed_cutoff: launch.reviewed_cutoff,
+                repository_alarm,
             },
             None,
         )?;

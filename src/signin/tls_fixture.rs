@@ -127,7 +127,7 @@ pub(super) fn start_responses(
     reply: impl FnMut(&str, &str) -> Result<Reply> + Send + 'static,
 ) -> Result<(crate::responses::SubscriptionRoute, ServerHandle)> {
     let (listener, identity) = bind_fixture()?;
-    start_responses_on(listener, identity, requests, reply)
+    start_responses_on(listener, identity, requests, TIMEOUT, reply)
 }
 
 pub(super) struct PreparedResponses {
@@ -150,7 +150,15 @@ impl PreparedResponses {
         requests: usize,
         reply: impl FnMut(&str, &str) -> Result<Reply> + Send + 'static,
     ) -> Result<ServerHandle> {
-        let (_, handle) = start_responses_on(self.listener, self.identity, requests, reply)?;
+        // Prepared fixture routes may wait for cold guest boot or a reviewed
+        // broker operation between calls. Keep each HTTP read/write short.
+        let (_, handle) = start_responses_on(
+            self.listener,
+            self.identity,
+            requests,
+            Duration::from_secs(45),
+            reply,
+        )?;
         Ok(handle)
     }
 }
@@ -165,7 +173,7 @@ pub(super) fn start_observed_responses(
 )> {
     let (listener, identity) = bind_fixture()?;
     let observer = listener.try_clone()?;
-    let (route, handle) = start_responses_on(listener, identity, 1, reply)?;
+    let (route, handle) = start_responses_on(listener, identity, 1, TIMEOUT, reply)?;
     Ok((route, handle, observer))
 }
 
@@ -173,6 +181,7 @@ fn start_responses_on(
     listener: TcpListener,
     identity: rcgen::CertifiedKey<rcgen::KeyPair>,
     requests: usize,
+    accept_timeout: Duration,
     mut reply: impl FnMut(&str, &str) -> Result<Reply> + Send + 'static,
 ) -> Result<(crate::responses::SubscriptionRoute, ServerHandle)> {
     let (port, cert, handle) = start_bound(
@@ -180,6 +189,7 @@ fn start_responses_on(
         identity,
         RESPONSES_PATH,
         requests,
+        accept_timeout,
         move |request| {
             let authorization = request
                 .authorization
@@ -255,7 +265,7 @@ fn start_on(
     reply: impl FnMut(Request) -> Result<Reply> + Send + 'static,
 ) -> Result<(u16, Vec<u8>, ServerHandle)> {
     let (listener, identity) = bind_fixture()?;
-    start_bound(listener, identity, path, requests, reply)
+    start_bound(listener, identity, path, requests, TIMEOUT, reply)
 }
 
 fn start_bound(
@@ -263,6 +273,7 @@ fn start_bound(
     rcgen::CertifiedKey { cert, signing_key }: rcgen::CertifiedKey<rcgen::KeyPair>,
     path: &'static str,
     requests: usize,
+    accept_timeout: Duration,
     mut reply: impl FnMut(Request) -> Result<Reply> + Send + 'static,
 ) -> Result<(u16, Vec<u8>, ServerHandle)> {
     let port = listener.local_addr()?.port();
@@ -278,7 +289,7 @@ fn start_bound(
     let server = Arc::new(server);
     let handle = thread::spawn(move || {
         for _ in 0..requests {
-            serve(&listener, server.clone(), path, &mut reply)
+            serve(&listener, server.clone(), path, accept_timeout, &mut reply)
                 .map_err(|error| error.to_string())?;
         }
         Ok(())
@@ -290,9 +301,10 @@ fn serve(
     listener: &TcpListener,
     server: Arc<ServerConfig>,
     path: &str,
+    accept_timeout: Duration,
     reply: impl FnOnce(Request) -> Result<Reply>,
 ) -> Result<()> {
-    let deadline = Instant::now() + TIMEOUT;
+    let deadline = Instant::now() + accept_timeout;
     let socket = loop {
         match listener.accept() {
             Ok((socket, peer)) if peer.ip().is_loopback() => break socket,
@@ -308,7 +320,7 @@ fn serve(
     socket.set_read_timeout(Some(TIMEOUT))?;
     socket.set_write_timeout(Some(TIMEOUT))?;
     let mut stream = StreamOwned::new(ServerConnection::new(server)?, socket);
-    let request = read_request(&mut stream, deadline, path)?;
+    let request = read_request(&mut stream, Instant::now() + TIMEOUT, path)?;
     let reply = reply(request)?;
     if !reply.withhold_headers {
         write!(stream, "HTTP/1.1 {}\r\n", reply.status)?;

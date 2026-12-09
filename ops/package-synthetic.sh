@@ -43,19 +43,24 @@ source_inventory() (
     local file_digest
     cd -- "$repo"
     {
-        for path in Cargo.toml Cargo.lock build.rs build.sh docs/man/man1/area51.1 docs/director-skills/contractors.md ops/build-assembly-compiler.sh \
+        for path in Cargo.toml Cargo.lock build.rs build.sh docs/man/man1/area51.1 docs/director-skills/contractors.md ops/build-assembly-compiler.sh ops/build-assembly-python.sh \
             ops/build-macos-krun-sysroot.sh ops/build-rustup.sh ops/macos-krun-sysroot.lock \
             ops/hypervisor.entitlements.plist ops/notices/musl-1.2.5-COPYRIGHT.txt ops/package-synthetic.sh \
             ops/functional-mvp.sh ops/functional-mvp.py ops/functional-live-evidence.py ops/test-functional-live-evidence.py \
             ops/probe-director-assistant.py ops/probe-director-ui.py ops/probe-macos-app-sandbox.sh ops/qualify-pair.sh ops/qualify-synthetic.sh \
             ops/review-mvp-evidence.py \
             ops/smoke-assembly.sh ops/smoke-contractor.sh ops/smoke-functional-backup.sh ops/smoke-inference.sh \
-            ops/smoke-managed-assembly.sh ops/smoke-package.sh ops/smoke-repository-native.sh \
-            ops/smoke-three-locks-controls.sh \
+            ops/smoke-managed-assembly.sh ops/smoke-package.sh ops/smoke-repository-native.sh ops/smoke-repository-patch.sh ops/smoke-offline-cargo.sh ops/smoke-python-assembly.sh \
+            ops/smoke-repository-queue.py ops/smoke-director-alerts.py ops/smoke-director-clean-room.py \
+            ops/smoke-three-locks-controls.sh ops/smoke-research-staging.sh ops/smoke-native-oci.sh ops/smoke-native-default-oci.sh ops/smoke-native-cutover.sh \
+            ops/stage-elf-analysis-fixture.py ops/smoke-native-elf.sh ops/smoke-native-invocation.sh ops/smoke-native-invocation-parity.sh ops/smoke-native-evidence.sh ops/smoke-oci-package-preparation.sh ops/smoke-oci-package-native.sh ops/smoke-oci-package-cutover.sh ops/smoke-oci-package-signed.sh ops/smoke-director-shared-hangar.py \
+            ops/smoke-contractor-oci.sh ops/smoke-claude-oci.sh ops/smoke-apple-native-oci.sh \
             ops/prepare-functional-claude.sh ops/run-functional-mac-claude.sh ops/validate-functional-claude-review.py \
             ops/prepare-three-locks.sh ops/run-three-locks-native.sh \
-            ops/stage-macos-vmm.sh ops/stage-notices.sh \
+            ops/stage-macos-vmm.sh ops/stage-notices.sh ops/stage-oci-unpacker.sh \
             fixtures/functional-claude/brief.txt fixtures/functional-claude/clamp-input.rs fixtures/functional-claude/clamp-expected.rs \
+            fixtures/clean-room/reference.rs fixtures/clean-room/check-reference.py \
+            fixtures/hangar/offline-c-object.c fixtures/hangar/opaque-invocation.c \
             fixtures/three-locks/Cargo.toml fixtures/three-locks/Cargo.lock fixtures/three-locks/CONTRACT.md \
             fixtures/three-locks/src/contract.rs fixtures/three-locks/src/main.rs fixtures/three-locks/src/rules.rs \
             fixtures/three-locks/src/puzzles.rs fixtures/three-locks/src/terminal.rs \
@@ -123,6 +128,9 @@ manifest() {
                 ./share|./share/man|./share/man/man1|./share/man/man1/area51.1|\
                 "./runtime/$krun"|"./runtime/$firmware"|"$alias_path"|\
                 ./runtime/codex-0.173.0|./runtime/compiler-1.96.0|./runtime/compiler-1.96.0/*) ;;
+                ./runtime/umoci-0.4.7-noble.3)
+                    [[ $purpose == synthetic && $platform == linux-x86_64 && -f $entry && -x $entry ]] ||
+                        fail 'unexpected OCI unpacker' ;;
                 ./notices|./notices/*)
                     [[ -d $entry || ( -f $entry && ! -x $entry ) ]] || fail 'package notice is not inert' ;;
                 "$mac_app"|"$mac_app/Contents"|"$mac_app/Contents/Info.plist"|\
@@ -398,6 +406,10 @@ case "${1:-}" in
                 fail "missing staged package notice: $notice"
         done
         cp -PRp -- "$2/notices" "$payload/notices"
+        if [[ $purpose == protected ]]; then
+            rm -f -- "$payload/runtime/umoci-0.4.7-noble.3"
+            rm -rf -- "$payload/notices/umoci-0.4.7-noble.3"
+        fi
         if [[ $platform == macos-arm64 ]]; then
             cp -PRp -- "$2/area51-vmm.app" "$payload/area51-vmm.app"
             if [[ -f $payload/area51-vmm.app/Contents/Resources/codex-0.173.0 ]]; then

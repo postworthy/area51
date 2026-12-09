@@ -6,7 +6,9 @@ use serde_json::{Value, json};
 use crate::Result;
 
 const NAME: &str = "area51_help";
+const MAX_OPERATOR_ARGUMENT_BYTES: usize = 32 * 1024;
 pub(super) const MAX_LOOKUPS: usize = 5;
+pub(super) const MAX_OPERATOR_LOOKUPS: usize = 24;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -66,7 +68,7 @@ impl Calls {
         for call in calls {
             let index = call["index"]
                 .as_u64()
-                .filter(|i| *i < MAX_LOOKUPS as u64)
+                .filter(|i| *i < MAX_OPERATOR_LOOKUPS as u64)
                 .ok_or("Invalid public help tool call index.")? as usize;
             if index > self.0.len() || (!call["type"].is_null() && call["type"] != "function") {
                 return Err("Invalid public help tool call type or index.".into());
@@ -77,7 +79,11 @@ impl Calls {
             let pending = &mut self.0[index];
             append(&mut pending.id, &call["id"], 128)?;
             append(&mut pending.name, &call["function"]["name"], 32)?;
-            append(&mut pending.arguments, &call["function"]["arguments"], 256)?;
+            append(
+                &mut pending.arguments,
+                &call["function"]["arguments"],
+                MAX_OPERATOR_ARGUMENT_BYTES,
+            )?;
         }
         Ok(())
     }
@@ -95,6 +101,7 @@ impl Calls {
         body: &mut Value,
         remaining: usize,
         preamble: &str,
+        mut operator: Option<&mut super::operator::Operator>,
     ) -> Result<usize> {
         let count = self.0.len();
         if count > remaining {
@@ -103,12 +110,28 @@ impl Calls {
         let mut calls = Vec::new();
         let mut results = Vec::new();
         for (i, call) in self.0.iter().enumerate() {
+            call.validate_id()?;
             if self.0[..i].iter().any(|prior| prior.id == call.id) {
                 return Err("Duplicate public help call ID. Nothing was run.".into());
             }
-            let content = call.resolve()?;
+        }
+        for call in self.0 {
+            let content =
+                match call.name.as_str() {
+                    NAME => call.resolve()?,
+                    "area51_operate" => match operator.as_deref_mut() {
+                        Some(operator) => operator.invoke_model(&call.arguments).unwrap_or_else(
+                            |error| {
+                                json!({"status":"denied","effect":"none","error":error.to_string()})
+                                    .to_string()
+                            },
+                        ),
+                        None => return Err("Local operator actions were not authorized.".into()),
+                    },
+                    _ => return Err("The assistant requested an unsupported tool.".into()),
+                };
             calls.push(json!({"type":"function","id":call.id,
-                "function":{"name":NAME,"arguments":call.arguments}}));
+                "function":{"name":call.name,"arguments":call.arguments}}));
             results.push(json!({"role":"tool","tool_call_id":call.id,"content":content}));
         }
         let messages = body["messages"]
@@ -122,9 +145,8 @@ impl Calls {
 }
 
 impl Call {
-    fn resolve(&self) -> Result<String> {
-        if self.name != NAME
-            || self.id.is_empty()
+    fn validate_id(&self) -> Result<()> {
+        if self.id.is_empty()
             || !self
                 .id
                 .bytes()
@@ -133,6 +155,13 @@ impl Call {
             return Err(
                 "The local assistant requested an unsupported tool. Nothing was run.".into(),
             );
+        }
+        Ok(())
+    }
+
+    fn resolve(&self) -> Result<String> {
+        if self.arguments.len() > 256 {
+            return Err("Public help arguments exceed their bound.".into());
         }
         let args: Arguments = serde_json::from_str(&self.arguments)
             .map_err(|_| "Invalid public help request. Nothing was run.")?;
@@ -177,12 +206,16 @@ mod tests {
             calls
         }
         let mut body = json!({"messages":[]});
-        assert!(batch("second").continuation(&mut body, 1, "").is_err());
-        assert!(batch("first").continuation(&mut body, 2, "").is_err());
+        assert!(
+            batch("second")
+                .continuation(&mut body, 1, "", None)
+                .is_err()
+        );
+        assert!(batch("first").continuation(&mut body, 2, "", None).is_err());
         assert_eq!(body, json!({"messages":[]}));
         assert_eq!(
             batch("second")
-                .continuation(&mut body, 2, "Checking.")
+                .continuation(&mut body, 2, "Checking.", None)
                 .unwrap(),
             2
         );
@@ -195,6 +228,34 @@ mod tests {
         assert_eq!(
             messages[2]["content"],
             "area51 contractor import codex LINUX_CODEX"
+        );
+    }
+
+    #[test]
+    fn streamed_batches_can_use_the_operator_ceiling_without_raising_public_help_authority() {
+        let input = |count| {
+            json!(
+                (0..count)
+                    .map(|i| json!({"index":i,"id":format!("call-{i}"),"function":{
+                        "name":NAME,"arguments":r#"{"action":"search","key":"contractors"}"#
+                    }}))
+                    .collect::<Vec<_>>()
+            )
+        };
+        let mut calls = Calls::default();
+        calls.collect(&input(MAX_LOOKUPS + 1)).unwrap();
+        assert_eq!(calls.len(), MAX_LOOKUPS + 1);
+        let mut body = json!({"messages":[]});
+        assert!(
+            calls
+                .continuation(&mut body, MAX_LOOKUPS, "", None)
+                .is_err()
+        );
+        assert_eq!(body, json!({"messages":[]}));
+        assert!(
+            Calls::default()
+                .collect(&input(MAX_OPERATOR_LOOKUPS + 1))
+                .is_err()
         );
     }
 
@@ -214,7 +275,7 @@ mod tests {
             )
             .unwrap();
             let mut body = json!({"messages":[]});
-            assert!(call.continuation(&mut body, MAX_LOOKUPS, "").is_err());
+            assert!(call.continuation(&mut body, MAX_LOOKUPS, "", None).is_err());
             assert_eq!(body, json!({"messages":[]}));
         }
     }

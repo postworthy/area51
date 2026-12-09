@@ -265,6 +265,20 @@ Local uses an OpenAI-compatible server on numeric loopback,
 defaulting to port 11434. Hosted providers read the corresponding
 OPENAI_API_KEY, ANTHROPIC_API_KEY or OPENROUTER_API_KEY from the process
 environment, not a Codex or Claude Code subscription login.
+On a compatible loopback route, ask in chat to create Programs and Cells,
+inspect state, commission a reviewed Assignment, or stop a named execution.
+Use the exact names or IDs in your instruction. No operator plan is required
+for these actions. Use operator off for advice-only mode or operator on
+to re-enable direct actions.
+To run a reviewed plan, say "Run the reviewed plan at /absolute/plan.json".
+To review it first, say "Review the plan at /absolute/plan.json", then
+"Yes, run it" after the preview. You can also ask the assistant to propose a
+plan and confirm that preview in chat. The runtime binds confirmation to the
+exact displayed plan. No slash command is required for these workflows.
+Local, OpenAI, and OpenRouter chat use the endpoint's own output allowance.
+Direct Anthropic chat looks up the selected model's maximum before sending
+the prompt. Codex and Claude Code use their own settings. These allowances
+are separate from live Assignment budgets.
 Selecting a route, clearing, disconnecting or closing the console
 detaches the active chat without deleting saved chats or provider copies.
 .TP
@@ -274,6 +288,39 @@ chats. When the route can be bound to a stable account, submitted
 messages are saved to the private Director state before being sent to
 the model. If the reply does not finish, the message remains in the
 transcript without a complete reply. It is not sent again automatically.
+.TP
+.B "/ai operator PLAN"
+Preview the exact actions and files in a private JSON operator plan.
+Choose a compatible loopback model first. Each action runs at most once,
+after its prerequisites succeed. Control whether output may be sent to
+the model per action. An action can use a predecessor's captured review
+with an at-sign followed by its action ID.
+.TP
+.B "/ai operator use PLAN"
+Authorize an already reviewed private plan directly on the active loopback
+route. No additional prompt is needed to execute actions already in it.
+.TP
+.B "/ai authorize DIGEST"
+Authorize the exact preview shown by the console for the current local
+route for up to two hours. The assistant can run listed AREA51 operations and,
+when explicitly delegated, approve a justified manual token request
+within a specified limit on the matching live run. This is not a shell
+or a grant for hosted Director routes. The console prints the directory
+containing private execution evidence. Worker and integration jobs wake
+the assistant on completion or failure. Pending and expiring manual budget
+requests also wake it. Other actions can opt in with notify set to true.
+Unhandled notices can resume on the same route after reopening. No model
+is contacted while the console is closed.
+.TP
+.B "/ai operator files"
+List completed clean-room preview and receipt paths from the active
+operator grant. This is a Director-only display. After the current
+clean-room previews complete, say `Show me the exact clean-room reviews`
+in chat. Only a separate `Yes, run it` launches the exact reviewed
+actions. The review does not enter model chat.
+.TP
+.B "/ai operator off"
+Remove the session's operator grant.
 .TP
 .B "/resume [ID]"
 Browse recent local Director chats using the HUD picker or resume a
@@ -548,6 +595,18 @@ fields and a canonical lowercase name.  An eligible Assignment
 \fBsource_bundle\fP can select up to four exact named revisions at
 4 KiB per file and 8 KiB total.
 .TP
+.B "area51 source checkout-preview STATE CHECKOUT SELECTION"
+Preview explicitly selected paths, revisions and text from a local checkout.
+Optional selection \fBlimits\fP adjust file count, scanned bytes and staged
+bytes. A selector can include a \fBrange\fP with zero-based byte
+\fBoffset\fP and \fBlength\fP. The default whole-file scan limit is 20 MiB.
+Only the exact UTF-8 excerpt is staged. The whole-file digest is bound to its
+review. These settings do not increase the current worker bundle or patch size.
+.TP
+.B "area51 source checkout-approve STATE CHECKOUT SELECTION REVIEWED-FILE"
+Stage the selected immutable revisions after the regenerated preview matches
+the exact review. This grants no worker access by itself.
+.TP
 .B "area51 source disclosure STATE EXECUTION"
 Inspect exact source grants and the acknowledged per-file receipts of
 one managed run.
@@ -807,6 +866,285 @@ Approval rereads the selected files and binds exact bytes and digests.
 Changed input or a conflicting immutable revision aborts the selection.
 Staging leaves the checkout untouched. An Assignment must separately grant
 those staged revisions.
+.SS Inspect a local OCI image layout
+.PP
+Public Docker Hub discovery searches repository names within a namespace.
+Search and list commands accept an optional page number.
+.EX
+area51 image search\-hub STATE library debian
+area51 image tags\-hub STATE debian
+area51 image resolve\-hub STATE debian:stable\-slim linux/amd64
+area51 image pull\-hub STATE debian:stable\-slim linux/amd64 sha256:DIGEST
+area51 image source\-policy STATE offline\-only
+.EE
+A pull requires the selected digest and stores the exact image in
+public-origin quarantine. It grants no launch authority. Offline-only
+policy disables public search, listing, resolution and pulling without
+disabling local OCI import.
+.PP
+.EX
+area51 image inspect\-layout LAYOUT sha256:DIGEST linux/amd64
+.EE
+Supply the exact manifest digest and the selected Linux guest platform
+(linux/amd64 or linux/arm64). The command verifies stored manifest,
+configuration and layer bytes and prints a JSON description. It does not
+contact a registry, unpack layers, verify publisher provenance, or
+authorize execution.
+.PP
+.EX
+area51 image import\-layout STATE LAYOUT\-OR\-TAR sha256:DIGEST linux/amd64
+.EE
+Copy the exact selected graph into private Director quarantine. A plain TAR
+must contain the standard OCI layout. No image layers are unpacked and no
+launch authority is granted.
+.PP
+For Linux x86-64 synthetic qualification, materialize the quarantined image
+with an operator-pinned OCI unpacker. Review and approve the exact derived
+disk for one Program and Cell.
+.EX
+area51 image materialize STATE sha256:DIGEST linux/amd64 UMOCI sha256:TOOL
+area51 image catalog\-preview STATE PROGRAM CELL sha256:DIGEST linux/amd64 EXPIRY
+area51 image catalog\-approve STATE PROGRAM CELL sha256:DIGEST linux/amd64 EXPIRY REVIEW
+area51 image catalog\-revoke STATE REVIEW\-SHA256
+.EE
+Catalog approval grants the synthetic OCI probe only. An ordinary Native
+repository Assignment can independently select the same catalog review
+with its exact \fBoci_catalog_review\fR draft field. Revocation blocks
+future launches even when the same disk remains in private storage.
+For an explicit Docker Hub pull, substitute the returned hub_selector
+for sha256:DIGEST in materialization, review and approval. An offline-only
+policy blocks use of a public-origin disk even if previously approved.
+A plain manifest digest selects offline intake only.
+.PP
+On Apple silicon, use an offline ARM64 layout and the separate
+digest-pinned synthetic provisioning tools disk. The provisioner
+runs in its own Linux guest and is reaped before the result is
+available for catalog review.
+.EX
+area51 image source\-policy STATE offline\-only
+area51 image offline\-allowlist STATE \-\-set sha256:DIGEST
+area51 image import\-layout STATE LAYOUT\-OR\-TAR sha256:DIGEST linux/arm64
+area51 image materialize\-apple STATE PROGRAM CELL sha256:DIGEST TOOLS\-EXT4
+area51 image catalog\-preview STATE PROGRAM CELL sha256:DIGEST linux/arm64 EXPIRY
+area51 image catalog\-approve STATE PROGRAM CELL sha256:DIGEST linux/arm64 EXPIRY REVIEW
+.EE
+An ordinary reviewed synthetic Native repository Assignment can select
+the exact catalog review SHA-256. The tools disk is not yet bundled.
+On Apple silicon, set \fBoci_preapproved_tool\fR to \fBchecksum.sha256\fR
+to let the pinned local qualification model request the reviewed tool
+against a named source revision without restarting the Hangar.
+The synthetic Native cutover probe can stage an edit and continuation
+note, explicitly apply a second reviewed base, and restore the
+checkpoint in a new run of the same Assignment. Apple profile support
+does not include external inference, opaque input tools or Contractors.
+.EX
+area51 poc repository\-model\-cutover STATE ASSIGNMENT TARGET\-REVIEW EDIT NOTE
+area51 hangar recovery\-list STATE
+area51 hangar recover STATE EXECUTION SEAL NEW\-PRIVATE\-OUTPUT.json
+.EE
+Staging alone does not authorize a restart. If the target is revoked
+before restore, the private checkpoint remains recoverable and there
+is no successor launch or publication.
+.PP
+Import a Director-pinned synthetic static compiler bundle without
+executing it on the host.
+.EX
+area51 image tool\-import STATE ELF BUNDLE\-SHA256
+.EE
+Set \fBoci_preapproved_tool\fR to \fBbuild.c-object\fR and
+\fBoci_tool_bundle_sha256\fR to the imported digest in the Native
+Assignment draft. Review the catalog selection, bundle digest and
+inference tool surface before launch. A worker can request activation
+and compile one staged C revision into a bounded relocatable ELF object.
+Only the output digest and length are sent to the model. The compiler
+runs with a read-only root and private per-invocation scratch. The tool
+does not install arbitrary packages or change the base image.
+.PP
+The Director console accepts /images search, /images tags, /images resolve
+and /images review. Search is limited to the named public Docker Hub
+namespace. The review shows the exact selected platform digest without
+fetching layers or granting permission to run.
+.EX
+area51 image review\-hub STATE REPO:TAG linux/amd64
+area51 image offline\-allowlist STATE [\-\-set [sha256:DIGEST ...]]
+.EE
+An explicit allowlist applies to offline imports and launches, including
+previously cached disks and catalog reviews. An empty explicit list
+denies all offline images. The digest pins content, not a publisher
+signature. Use offline-only source policy separately to block public
+registry operations.
+.PP
+.EX
+area51 image default\-prepare STATE PROGRAM CELL
+area51 image default\-revoke STATE sha256:DIGEST
+.EE
+On the synthetic Linux x86-64 package with its pinned unpacker, the fixed
+probe fetches Debian Stable Slim if no verified generation is available.
+It checks the tag on demand after 24 hours, and only promotes a checked
+image. Revocation blocks automatic selection of that exact digest.
+This is a diagnostic, not permission to launch Assignments.
+.SS Clean-room workflow in shared OCI Hangars
+.PP
+For a new clean-room task, use ordinary Assignments in separate Cells.
+In local Director chat, ask for a plan and a private preview of the
+first step. If the Program or Cells do not exist, the assistant can
+propose their setup. You do not need to supply a plan file. This admits
+no data and commissions nobody. Research is a role, not a special
+runtime.
+Dedicated Research provisioning is retired. Use the shared image and
+Assignment commands for new work. Existing historical approvals and
+receipts are not shared authority and are not removed.
+.PP
+Then name the exact input you want to admit, choose a reviewed
+environment and define the authorized scope of the observation. Use
+\fBsource publish-opaque\fR for separately scoped binary custody
+and \fBassign repository-preview\fR for the exact Assignment review.
+For bounded analysis, the Research Operative can request a reviewed
+tool through the shared Hangar during its Assignment. If you use a
+dynamic invocation, review the exact arguments, stdin and environment
+separately. Do not send the original binary or unrestricted logs to
+Implementation. Use the ordinary repository Clearance and a distinct
+Implementation Assignment to deliver only the approved spec.
+An independent Repository Assembly check uses the Director's expected
+cases, which are not sent to the Implementation Operative.
+.PP
+Both the CLI and the Director assistant use the same shared actions.
+Ask the assistant for the shared Hangar catalog if you want to see what
+it can propose. The assistant can draft an ordinary repository
+Assignment inline using named, revisioned sources. You do not need to
+write an Assignment JSON file first. It cannot add host paths.
+It can also draft the scoped Clearance selector or, on supported
+Linux installations, a local inference recipient preview. Name
+the source execution and recipient Assignment for Clearance. For
+local inference, name the Assignment and exact model store, model
+and manifest. Check the private draft and then the separate exact preview.
+Confirm each exact
+approval before work proceeds. Shared Hangar support varies by profile
+and host. There is no host execution fallback.
+.SS Legacy Research provisioning compatibility
+.PP
+This section is only for explicit maintenance of an existing legacy
+Research workflow. Use the shared OCI Hangar workflow above for new work.
+Do not select legacy provisioning from the phrase clean-room alone.
+.PP
+The reviewed Linux x86-64 profiles observe the ordinary behavior of a
+standalone CLI executable. They are separate from UTF-8 source editing.
+Use an installed synthetic build with Research and Assembly guest support.
+A reference must fit the 8 MiB input ceiling and not require sidecar files,
+subprocesses, a desktop, or a network service. The default profile rejects
+any ELF interpreter. The prepared observation preview automatically
+selects and checks the default Debian base for supported glibc ELF
+on synthetic Linux x86-64. No manual image import is required. The
+preview does not execute the reference. The review pins the exact Debian
+image and disk. Missing libraries are not installed automatically.
+Never execute the reference on the Director host as a fallback.
+.PP
+Signed Debian acquisition on synthetic Linux x86-64 uses an exact
+Research-scoped policy. The policy JSON contains allow, a list of literal
+package names, and expires_at. A request JSON contains packages and a
+job-related justification. Submit the acquisition receipt SHA-256 as
+package_receipt in a Debian probe and review that probe separately.
+.EX
+area51 source package\-policy\-preview STATE DRAFT REF POLICY
+area51 source package\-policy\-approve STATE DRAFT REF POLICY EXACT
+area51 source package\-request STATE DRAFT REF POLICY\-SHA REQUEST
+area51 source package\-policy\-revoke STATE POLICY\-SHA
+.EE
+.PP
+The host resolver needs apt-get, Bubblewrap and trusted TLS CA files.
+The worker is never given network access. Additional dependencies need
+to appear in the approved archive set. Policy revocation denies later
+use of the acquired archives.
+.PP
+The provisioned profile reserves 768 MiB of guest memory. Each review
+pins a 512 MiB disposable install overlay, a 40-second APT deadline,
+and the exact archive bytes. Transport admits at most 128 archives,
+32 MiB per archive, and 96 MiB in total. A run without packages does
+not reserve the expanded guest profile.
+.IP 1. 4
+Create separate Research and Implementation Cells in one Program. To use
+an existing dedicated Research workflow, use the explicit CLI below.
+These commands are unavailable to the Director chat model.
+Review the setup and reference preview first. This is not approval to
+admit the file or run it.
+For direct commands, use a private Research draft with program, cell, name,
+revision, assignment, and expires_at. The timestamp must be within 24 hours.
+.EX
+area51 source reference\-preview "$state" research.json "$reference" \e
+    > research.review
+area51 source reference\-approve "$state" research.json "$reference" \e
+    research.review
+.EE
+.IP 2. 4
+Review each ordinary CLI invocation. A probe draft contains a new nonzero
+request number, literal args, and a stdin array of byte values. Each probe
+uses a fresh guest and allows up to eight arguments of 256 UTF-8 bytes
+each, 8193 stdin bytes, 4096 bytes per captured stream, and two seconds
+of guest process time. Review outputs and errors before using a receipt.
+.EX
+area51 source reference\-observe\-preview "$state" research.json \e
+    research.review probe.json > probe.review
+area51 source reference\-observe "$state" research.json research.review \e
+    probe.json probe.review observation.json
+.EE
+.PP
+For automatic Debian preparation use the following command pair. Only the
+preview can pull the image. Read the exact preview before the second command.
+.EX
+area51 source reference\-prepare\-observe\-preview "$state" research.json \e
+    research.review probe.json > probe.review
+area51 source reference\-observe\-prepared "$state" research.json \e
+    research.review probe.json probe.review observation.json
+.EE
+.IP 3. 4
+Use only a verified offline model route. A spec draft names the request,
+brief, local models store, model tag, pinned model_sha256, and completed
+observation receipt paths. Review exactly which observations the model will
+receive. Check the draft spec against those observations before releasing
+it. A separate Clearance draft names the program, source_assignment,
+recipient_cell, fresh recipient_assignment, revision, expires_at, and
+the pinned local models, model and model_sha256. The Implementation Cell
+receives only the approved behavioral spec, not the original executable,
+Research receipts, or the independent test cases.
+.PP
+Research and Clearance drafts can optionally set model_think to true or
+false. Omit it to use the installed model default. The exact review and
+receipt bind the requested setting, not a promise about internal
+reasoning. Qualify the chosen setting with the fixed synthetic prompt.
+.EX
+area51 source reference\-model\-check "$models" "$model" "$manifest" 240 false
+area51 source reference\-spec\-preview "$state" research.json \e
+    research.review spec.json > spec.review
+area51 source reference\-spec "$state" research.json research.review \e
+    spec.json spec.review spec\-receipt.json
+area51 clearance clean\-room\-preview "$state" release.json \e
+    spec\-receipt.json spec.md > release.review
+area51 clearance clean\-room\-apply "$state" release.json \e
+    spec\-receipt.json spec.md release.review implementation.json
+.EE
+.IP 4. 4
+Keep independent expectations outside model context. A verification draft
+contains program, assignment, a nonzero request number, expires_at within
+one hour, and up to 16 cases. Each case includes args, stdin, exit_code,
+and exact stdout and stderr. Assembly compiles in a separate guest.
+It sees the test inputs, while the Director's verifier compares expected
+exit and stream bytes. Only a pass exits successfully. A mismatch or
+compile rejection does not export a replacement.
+.EX
+area51 integrate clean\-room\-preview "$state" cases.json \e
+    implementation.json > verification.review
+area51 integrate clean\-room\-verify "$state" cases.json \e
+    implementation.json verification.review verification.json
+area51 integrate clean\-room\-export "$state" implementation.json \e
+    verification.review verification.json replacement.rs
+.EE
+.PP
+In Director chat, name only the exact private input paths needed for a
+step. After the preview completes, say "Show me the exact clean-room
+reviews" to inspect it privately. A separate "Yes, run it" confirms the
+exact plan. The assistant receives status, not the private review text.
+Approvals are single-use. See the Operator Runbook for fixed-feedback
+repair, offline model checks, and the receipt formats.
 .SS Review and run a repository patch
 .PP
 Save a private repository draft with
@@ -857,16 +1195,17 @@ area51 assign repository\-approve "$state" repository.json repository.review
 .PP
 For an authorized live test, use the selected profile directory, exact
 profile and model. The example limits are two locally admitted requests and
-4096 tokens. The review includes the first outbound request and destination.
+8192 tokens, the minimum for live inference. The review includes the first
+outbound request and destination.
 Use the same arguments for the review, approval and launch.
 .EX
 area51 auth repository\-inference\-preview "$state" "$assignment" \e
-    "$profiles" "$profile" "$model" 2 4096 > recipient.review
+    "$profiles" "$profile" "$model" 2 8192 > recipient.review
 cat recipient.review
 area51 auth repository\-inference\-approve "$state" "$assignment" \e
-    "$profiles" "$profile" "$model" 2 4096 recipient.review
+    "$profiles" "$profile" "$model" 2 8192 recipient.review
 area51 auth repository\-inference\-run "$state" "$assignment" \e
-    "$profiles" "$profile" "$model" 2 4096 \e
+    "$profiles" "$profile" "$model" 2 8192 \e
     \-\-accept\-provider\-usage\-without\-hard\-cap
 area51 auth managed\-inference\-usage "$state"
 area51 source checkout\-patch "$state" "$checkout" "$execution" \e
@@ -881,6 +1220,51 @@ and accounting. A provider response can exceed it. For credential-free
 verification of the same reviewed repository scope, an operator can supply
 a fixed synthetic replacement with
 .BR "area51 poc repository\-native STATE ASSIGNMENT REPLACEMENT\-FILE" .
+.SS Allow an Operative to request more tokens
+.PP
+For Linux Native repository inference, pass
+.B "\-\-budget\-policy FILE"
+after the initial token threshold on preview, approve, and run. Review the
+exact same policy for all three commands. For example:
+.EX
+{"mode":"auto-double","max_total_tokens":24576,"max_requests":2}
+.EE
+.PP
+Each request must include a nonblank justification and specify a new total.
+.B auto\-double
+allows up to twice the current threshold per request, within the approved
+ceiling.
+.B auto\-range
+allows any increase up to that ceiling.
+.B manual
+waits up to 30 seconds for a Director decision. While waiting, no additional
+provider request is sent. Review or decide in a second shell:
+.EX
+area51 auth repository\-budget\-list STATE
+area51 auth repository\-budget\-approve STATE REQUEST TOTAL
+area51 auth repository\-budget\-deny STATE REQUEST
+.EE
+.PP
+The increase changes the local token threshold for this execution only.
+It neither increases the approved provider request count nor overrides
+Program limits. It is not a provider billing cap and cannot rescue a
+response that already exceeded the active threshold.
+.SS Review repository inference timeouts
+.PP
+The live Linux repository defaults are 55 seconds per provider request
+and 210 seconds for the worker. Add
+.B "\-\-timing\-policy FILE"
+after the numeric limits on preview, approve, and run, before the final
+review argument or acknowledgement. Example:
+.EX
+{"request_seconds":55,"worker_seconds":210,"after_token_extension_seconds":85}
+.EE
+.PP
+The optional third field requires a reviewed token policy. It changes
+only future request deadlines after a token increase is approved. No
+in-flight request or worker deadline is extended. Hard ceilings are
+120 seconds per provider request and 600 seconds for the worker. A
+shorter Assignment expiry still applies.
 .SH COMMISSIONS AND PROGRAM LIMITS
 .SS Review a managed child
 .PP
@@ -1020,6 +1404,23 @@ printed by the approval command. The guest uses only the retained
 profile and the reviewed source, with no shell, execution or MCP tools.
 The result is inert proposed source. It is not executed. This path
 does not enable protected or unrestricted Contractor Assignments.
+.SS Retained Claude tool qualification
+.EX
+area51 contractor claude-tool-preview STATE ASSIGNMENT ORG_UUID OCI_REVIEW_SHA256
+area51 contractor claude-tool-approve STATE ASSIGNMENT ORG_UUID OCI_REVIEW_SHA256 REVIEW_FILE
+area51 contractor claude-tool-run STATE ASSIGNMENT ORG_UUID OCI_REVIEW_SHA256 REVIEW_SHA256
+area51 contractor claude-tool-revoke STATE ASSIGNMENT
+.EE
+Apple-silicon synthetic qualification only. This separate recipient review
+authorizes one exact checksum or synthetic ELF header projection for the
+retained work organization and a previously approved read-only OCI image
+in the Assignment's Cell. The static qualification reports only approved
+header facts. It never executes or discloses the input object.
+It also requires a separate in-run Director grant for the worker's exact
+tool request. No shell or general guest network is enabled. The official
+CLI owns its account and TLS connection. The result receipt records the
+broker release, not confirmed provider usage. Revocation cannot undo a
+disclosure that has already crossed the boundary.
 .SS Codex Assignment review
 .PP
 Use a synthetic Clamp Assignment without Archive or Commission grants.
@@ -1043,7 +1444,50 @@ it observes a stop and records the terminal state after reap. The log
 identifies the Codex binding and published artifact. This mode uses fixed
 synthetic inference with disposable guest state.
 .PP
+On supported Linux x86-64 and Apple-silicon synthetic installations,
+a separate signed-out Codex Assignment can attach an approved read-only
+OCI backing before it receives its task. On Apple silicon, use the
+pinned AArch64 Linux guest payload.
+Use the SHA-256 of the current, same-Cell image catalog review.
+.EX
+area51 contractor oci-preview "$state" "$assignment" "$oci_review" > contractor.review
+cat contractor.review
+area51 contractor oci-approve "$state" "$assignment" "$oci_review" contractor.review
+area51 contractor oci-run "$state" "$assignment" "$oci_review"
+.EE
+.PP
+This rehearsal registers a single typed checksum tool in the app-server.
+The fixed loopback fixture requests it and receives the verified result
+on the same turn. The tool runs against only the fixed synthetic input
+in the read-only OCI userspace. This does not change the Codex runtime
+root or PATH, enable live inference, install packages, or resume a
+Contractor. No host login is used.
+.PP
 For live inference through the Contractor, follow INFERENCE RECIPIENT APPROVALS.
+.PP
+The signed-out Claude OCI rehearsal runs on Linux x86-64 and Apple
+silicon. Import the pinned Claude Code Linux musl binary and matching
+loader for the guest architecture. This does not use the host Claude
+application or its login. Use a separate synthetic Clamp Assignment
+without source, Archive, or Commission grants. Its fixed brief is:
+.EX
+Synthetic AREA51 exercise. Request the reviewed checksum tool before proposing a one-line Rust replacement.
+.EE
+.PP
+Supply the SHA-256 of the same Cell's reviewed OCI catalog entry.
+Review the exact bytes privately before approving and running.
+.EX
+area51 contractor claude-oci-preview "$state" "$assignment" "$oci_review" > claude.review
+cat claude.review
+area51 contractor claude-oci-approve "$state" "$assignment" "$oci_review" claude.review
+area51 contractor claude-oci-run "$state" "$assignment" "$oci_review"
+.EE
+.PP
+The CLI requests one checksum over fixed synthetic bytes and receives
+the verified receipt on the same turn. Only the exact inert Rust
+fixture may be published. This path does not sign in, contact a model
+provider, enable general tool installation, or resume a Contractor.
+It does not alter the separate retained-account Claude workflow.
 .SH CHECKPOINTS AND HANDOFF
 .PP
 Capture a bounded source checkpoint from a reviewed managed Assignment,
@@ -1119,6 +1563,367 @@ and use
 Run
 .B /assembly\-result
 for the most recent Assembly from that console, or append its run ID.
+.SS Verify a quarantined repository patch
+.PP
+These development commands require a verified synthetic package with the
+Assembly compiler and an existing quarantined multi-file patch execution.
+Use \fBarea51 poc repository-patch STATE ASSIGNMENT OFFER\fR for a credential-free
+development candidate. The JSON offer is an array of exact paths, base
+revisions, base SHA-256 values, and hunks containing the original byte
+offset, expected text, and replacement text. The reviewed repository
+inference route also supports v5 candidates. Its initial request
+contains grant metadata, uses explicit range reads, and must receive a
+confirmed atomic patch receipt before finishing. Finishing quarantines
+the patch for review. Specify the Rust test entry and the same sorted,
+explicit list of staged paths for each verifier step.
+Include the entry and all changed Rust paths.
+.PP
+The \fBarea51 poc repository-patch-inference\fR command uses a scripted
+pinned loopback model endpoint for synthetic qualification only. It
+exercises the same reviewed inference dispatcher without opening a
+provider account.
+.EX
+area51 integrate patch-verifier-preview "$state" "$execution" \e
+    src/lib.rs src/lib.rs src/tests.rs > verifier.review
+cat verifier.review
+area51 integrate patch-verifier-approve "$state" "$execution" \e
+    verifier.review src/lib.rs src/lib.rs src/tests.rs
+area51 integrate patch-verifier-run "$state" "$execution" \e
+    src/lib.rs src/lib.rs src/tests.rs
+.EE
+.PP
+The approval binds the whole candidate, selected inputs, and installed
+runtime and compiler. The check uses a fresh, separately leased guest,
+without an account or an arbitrary command. A guest-reported test pass and
+clean teardown are required before publishing the whole batch. A failed,
+cancelled, or abandoned verifier cannot publish it. An approved attempt
+is single-use once reserved. The report applies to the selected Rust
+test recipe and is not independent proof of program correctness.
+.SS Rehearse and recover a Native Hangar transition
+.PP
+On a qualified Linux x86-64 synthetic install,
+\fBarea51 poc repository-model-cutover STATE ASSIGNMENT TARGET-REVIEW
+REPLACEMENT NOTE\fR exercises the same dispatcher across two Hangars.
+The fixture model stages a single reviewed edit and note, then explicitly
+requests the switch using its staging receipt. The old guest is reaped
+before the new one starts. The fixture receives the exact approved note
+only after restoration. Both guests share the original inference budget.
+This is a pinned loopback test without a provider account. It does not
+enable external model continuation or general-purpose workspace migration.
+.PP
+Use \fBarea51 hangar recovery-list STATE\fR to find settled failed
+checkpoints. It shows execution IDs, seals and failure status without
+printing staged contents. Run
+\fBarea51 hangar recover STATE EXECUTION SEAL NEW-PRIVATE-OUTPUT.json\fR
+to export the exact retained checkpoint as a new, owner-readable JSON
+file. An existing destination is never replaced. The file contains the
+continuation note and file contents encoded as base64. Treat it as
+private Assignment data. Recovery does not retry, start another worker,
+or authorize later disclosure.
+.SS Stage an opaque guest input
+.PP
+For the Linux x86-64 synthetic OCI inspection profile,
+\fBarea51 source publish-opaque STATE PROGRAM CELL FILE\fR copies a
+singly linked regular file of up to 20 MiB into that Cell's private
+repository input store. The JSON result contains its size and SHA-256.
+To authorize it for an ordinary repository Assignment, include
+\fBopaque_input\fR with a canonical \fBname\fR and that \fBsha256\fR
+in the draft. The profile requires a reviewed OCI image and a named
+\fBoci_preapproved_tool\fR. For an exact checksum select
+\fBchecksum.sha256\fR. Review and approve the
+Assignment normally. The bytes do not enter named-source or
+model-readable file surfaces. The synthetic
+\fBarea51 poc repository-opaque-inference STATE ASSIGNMENT REPLACEMENT\fR
+fixture requests the tool and sends only the exact checksum observation
+to its pinned loopback endpoint. External inference and arbitrary
+inspection of opaque inputs are not enabled. To release one explicitly
+bounded observation to the pinned synthetic model, set
+\fBoci_preapproved_tool: inspect.byte-window\fR and provide an
+\fBopaque_input.window\fR object with \fBoffset\fR and \fBlength\fR.
+The window must be within the object and at most 256 bytes. Exact review
+includes its digest and the model cannot adjust its offset or length.
+Only the verified window in hexadecimal may leave the guest broker.
+\fBarea51 poc repository-observe-opaque STATE ASSIGNMENT\fR uses this
+path to derive a spec from four synthetic byte pairs.
+.PP
+For the fixed synthetic static-analysis profile on Linux x86-64, select
+\fBinspect.elf-main\fR, \fBinspect.elf-metadata\fR, or
+\fBinspect.elf-imports\fR and omit \fBopaque_input.window\fR.
+Each query has its own review and cannot be substituted mid-run. The reviewed
+OCI image must contain the pinned radare2 and r2ghidra 6.2.6 payloads
+and the empty read-only input slot. The worker selects the same
+\fBrepository-observe-opaque\fR fixture route. It requests the tool,
+applies it to the exact guest-only ELF, and discloses only the selected
+bounded, untrusted observation to the scripted fixture provider. The ELF reference is
+never executed. Arbitrary analyzer arguments, an inherited login, and
+external inference are not supported. The test fixture uses a privately
+staged OCI layout and does not install tools during a task.
+.PP
+To use an actual offline model with a reviewed synthetic observation
+Assignment on Linux x86-64, prepare a recipient JSON with
+\fBmodel_store\fR (an absolute approved Ollama store), \fBmodel\fR (tag),
+\fBmodel_manifest_sha256\fR, \fBexpires_at\fR (epoch seconds) and
+\fBturn_seconds\fR. Run \fBarea51 assign repository-local-preview STATE
+ASSIGNMENT RECIPIENT\fR and review the exact output. Then use
+\fBarea51 assign repository-local-run STATE ASSIGNMENT RECIPIENT REVIEW\fR.
+The native guest accepts only the reviewed observation tool. The local
+recipient receives the brief and the exact bounded observation in a
+fresh offline namespace, never the opaque input. A consumed review
+cannot be used again. The output remains in the Assignment Cell until
+separately released. This is not a general local coding route, dynamic
+invocation, Contractor, or protected-operation capability.
+.PP
+The same local recipient commands can run a synthetic Implementation
+Assignment after guest-only Clearance and separate approval of
+\fBclearance implementation-preview\fR. Select the released target
+Assignment, not the Clearance check Assignment. The model receives only
+the approved brief and the exact released spec. It never receives the
+reference, observation, other source files, or an Assembly oracle.
+The local recipient review is separate and one shot. Assembly, not the
+model or this launch command, verifies the replacement.
+.PP
+For a single offline synthesis turn on an ordinary same-Cell Assignment,
+add an \fBevidence\fR array to the recipient JSON. Select completed
+executions with \fBkind\fR equal to \fBtext_artifact\fR or
+\fBinvocation\fR and a numeric \fBexecution\fR ID. For invocation
+receipts, explicitly set \fBinclude_stdout\fR and
+\fBinclude_stderr\fR. An excluded stream is not sent. Neither invocation
+arguments nor stdin are sent. The private preview shows source and
+projection digests and the exact model prompt. Cross-Cell evidence,
+duplicate receipts, an opaque input on the synthesis Assignment and a
+stale review are rejected. This does not make the original receipts
+generally retrievable by workers, and does not release the output.
+.PP
+For a separate Director-only dynamic observation on synthetic Linux
+x86-64, include \\fBopaque_input.invocation\\fR with an \\fBargs\\fR array
+of strings and a \\fBstdin\\fR array of byte integers. Select the reviewed
+OCI image and omit both the inspection tool and byte window. The exact
+review binds the binary, arguments, stdin and OCI image. Once approved,
+\\fBarea51 assign repository-invoke STATE ASSIGNMENT\\fR runs that
+invocation once. Read its exit status and hex-encoded streams with
+\\fBarea51 assign repository-invocation-result STATE EXECUTION\\fR.
+Each stream is capped at 4096 bytes, with a two-second process deadline.
+The result is not sent to a model or published as a repository artifact.
+.PP
+On an installed synthetic Linux x86-64 package, with the public Docker Hub
+source policy, \fBimage default-prepare STATE PROGRAM CELL\fR checks and
+caches the official Debian Stable Slim base. Review the exact manifest
+and disk with \fBimage default-catalog-preview STATE PROGRAM CELL
+EXPIRES\fR, then approve the unchanged file with
+\fBimage default-catalog-approve STATE PROGRAM CELL EXPIRES REVIEW\fR.
+Set EXPIRES to a Unix timestamp within the next 24 hours. Bind the
+approved review SHA-256 as the Assignment's \fBoci_catalog_review\fR.
+Preparation alone grants nothing. Tag refresh does not retarget an
+approved Assignment. \fBimage default-revoke STATE sha256:DIGEST\fR
+blocks future default launches of the digest. Offline-only policy
+blocks the public path even when the disk is cached.
+.PP
+On a verified synthetic Linux x86-64 installation, ask in Director chat
+to prepare an offline OCI layout or plain TAR and name its absolute path
+and exact manifest digest. The console proposes the equivalent of
+\fBimage offline-prepare STATE PATH sha256:DIGEST linux/amd64\fR.
+Confirm preparation separately from catalog approval. It uses the bundled
+pinned unpacker and preserves the offline-only source policy and any
+configured offline allowlist. It neither grants Cell access nor runs a
+worker. Next name the Program, Cell, platform, manifest and Unix expiry,
+review the catalog preview privately, and confirm the exact approval.
+Use the resulting catalog review digest in the Assignment. On Apple
+silicon chat can review an already materialized ARM64 image but cannot
+materialize it.
+.PP
+On synthetic Linux x86-64, prepare a derivative of an approved
+offline OCI import or checked default OCI base with \fBimage package-preview STATE PROGRAM CELL
+PARENT-REVIEW DRAFT\fR and \fBimage package-prepare STATE PROGRAM
+CELL PARENT-REVIEW DRAFT REVIEW\fR. The JSON draft has a \fBreason\fR
+and an \fBarchives\fR array of absolute \fBpath\fR and lowercase
+\fBsha256\fR pairs for the complete local Debian package set. The
+package builder is separate from the worker and receives no task data.
+The builder has no network. An offline import still requires offline-only
+policy for preparation and launch. A derivative of the checked public
+default retains that origin, requires the public source policy, and
+stops admitting launches when its exact default manifest is revoked.
+.PP
+Preparation records an \fBexact_review_sha256\fR but does not admit the
+disk. Review it with \fBimage package-catalog-preview STATE PROGRAM CELL
+PREPARATION-SHA256 EXPIRES\fR, then approve those exact bytes with
+\fBimage package-catalog-approve STATE PROGRAM CELL PREPARATION-SHA256
+EXPIRES REVIEW\fR. Use the resulting catalog review SHA-256 as the
+Native Assignment's \fBoci_catalog_review\fR. The original approval
+must stay current. This route does not authorize packaged Contractor
+launch or live system-package installation.
+.PP
+For a synthetic Native OCI Assignment using reviewed repository
+inference on Linux x86-64, add \fB--catalog-needs\fR to recipient
+preview, approval and run to let the Operative suggest a missing tool
+capability with a short justification. The option changes the exact
+recipient review. The Director can list retained suggestions privately
+with \fBarea51 image tool-needs STATE [EXECUTION]\fR or
+\fB/tool-needs [EXECUTION]\fR. A suggestion grants no package,
+download, installation, in-place activation, or base transition.
+Consider a separate reviewed catalog or package change if appropriate.
+This is not enabled for live Contractors or offline model recipients.
+.PP
+For the reviewed synthetic Native Responses path, tool activation is
+not permission to send its output to the model. Put the exact
+\fBtool\fR, \fBprojection\fR, \fBmax_bytes\fR, \fBmax_results\fR, and
+\fBexpires_at\fR in a JSON policy. Pass \fB\-\-tool-result-policy FILE\fR
+to repository inference preview, approve and run. Use
+\fBbounded_utf8_text_v1\fR for a supported reviewed static ELF query on
+Linux x86-64, or \fBverified_sha256_v1\fR for a normal staged source
+checksum. The exact model and account approval governs disclosure.
+Activation, expiry and byte and result ceilings are checked before
+dispatch. No raw opaque input is sent.
+.PP
+For an ordinary checksum without Assignment-level tool preapproval,
+the worker can request exact Director approval in the running Hangar.
+Use the execution and request ID printed by the run with
+\fBarea51 image tool-grant-preview STATE EXECUTION REQUEST\fR and
+\fBarea51 image tool-grant-approve STATE EXECUTION REQUEST REVIEW\fR.
+Approval applies to that request only. The guest waits at most 60
+seconds without another provider request and does not acquire any
+additional result disclosure permissions.
+.PP
+Revoke the exact worker grant with
+\fBarea51 image tool-grant-revoke STATE EXECUTION REQUEST\fR.
+Revoke a separate repository inference approval using
+\fBarea51 auth repository-inference-revoke STATE APPROVAL\fR.
+Both preserve the earlier audit record. Revocation does not retract
+data that has already been sent.
+.PP
+For the signed Debian route, preapprove exact package names using
+\fBimage package-policy-preview\fR and \fBimage package-policy-approve\fR
+against the ordinary offline parent review. The policy draft has
+\fBexpires_at\fR and an \fBallow\fR array. On a state whose Director
+has explicitly enabled the online source policy, run
+\fBimage package-acquire STATE PROGRAM CELL PARENT-REVIEW POLICY
+REQUEST\fR with \fBpackages\fR and \fBjustification\fR in the
+request. Only the approved package coordinates reach Debian.
+Set the state back to \fBoffline-only\fR before building. Put the
+returned SHA-256 in the preparation draft as
+\fBacquisition_receipt\fR instead of supplying archives.
+\fBimage package-policy-revoke STATE POLICY\fR invalidates
+admission of a derivative built from that policy.
+.PP
+The reviewed spec can first be delivered with
+\fBarea51 clearance repository-check\fR. That grant remains guest-only.
+For a distinct fresh Assignment in the same Cell, use
+\fBarea51 clearance implementation-preview STATE CLEARANCE ASSIGNMENT\fR
+and \fBarea51 clearance implementation-approve STATE CLEARANCE ASSIGNMENT REVIEW\fR
+to separately review the exact released projection. The synthetic
+\fBarea51 poc repository-implement-spec STATE ASSIGNMENT\fR
+qualifies one pinned loopback recipient and one Native execution.
+The output inherits both the Research and Implementation restrictions.
+An independent \fBintegrate repository-run\fR review can then verify
+the completed artifact. This does not grant access to the reference,
+enable external recipients, or approve a general-purpose clean-room run.
+For an authorized Native OpenAI recipient, use the separate
+\fBclearance implementation-hosted-preview\fR and
+\fBclearance implementation-hosted-approve\fR commands with the same
+arguments. Use the resulting review SHA-256 as
+\fB\-\-implementation-spec RELEASE-SHA256\fR for repository inference
+preview, approve and run. The model gets the new brief, exact spec and
+write-only output metadata. Source reads are unavailable. The hosted
+release does not replace the separate exact account and model review.
+.PP
+In local Director chat, clean-room requests use the shared Hangar.
+Ask for shared Hangar actions to discover
+the same publication, Assignment, Clearance, implementation and Assembly
+commands. Name the exact input files you want used. The assistant can
+propose and start only approved typed plan steps. Ask to see the exact
+repository review after a preview completes, then confirm it separately.
+Review contents and captured command output stay private to the Director
+for shared Hangar actions. The assistant receives completion status.
+.SS Hand off a verified patch to a fresh Assignment
+.PP
+Choose one path from a published, independently checked patch, then select
+a new named-source identifier in the same Cell. Its revision number is the
+published artifact revision. Preview and approve each requested path.
+.EX
+area51 source patch-handoff-preview "$state" "$execution" src/lib.rs carried-lib.rs > handoff.review
+area51 source patch-handoff-approve "$state" "$execution" src/lib.rs carried-lib.rs handoff.review
+.EE
+.PP
+Create and separately review a new repository Assignment that names
+\fBcarried-lib.rs\fR at the displayed revision. The handoff publishes only
+the exact file bytes and records their provenance. It grants no worker
+access by itself and does not carry over the previous scratch, transcript,
+recipient approval, or credentials. The new worker must obtain its own
+reviewed inputs and inference authority.
+.SS Regenerate a Cargo lockfile offline
+.PP
+Use the verified synthetic compiler package with Cargo. Publish the
+reviewed project files, previous Cargo.lock, and locally vetted vendor
+sources as immutable named revisions in one Cell. In a Repository
+Assembly JSON draft, use entry Cargo.toml and an offline_cargo object
+with vendor_sha256 and expected_lock_sha256. The review binds the exact
+ordered files and both digests. The recipe uses a fresh Cargo home and
+runs lockfile generation offline followed by frozen library tests.
+.EX
+area51 integrate repository-preview "$state" offline.json > offline.review
+area51 integrate repository-approve "$state" offline.json offline.review
+area51 integrate repository-run "$state" offline.json "$approval"
+area51 integrate repository-lockfile "$state" "$run" > Cargo.lock.reviewed
+.EE
+.PP
+The last command emits the exact lockfile retained from a successful
+reviewed run. It does not update an existing checkout. A missing or
+altered vetted bundle is rejected before launch, and a missing registry
+dependency receives no online fallback.
+.SS Check a published Python artifact
+.PP
+Build or install a verified synthetic package with the optional
+\fB--assembly-python\fR payload. Use the same Repository Assembly
+preview, approve and run commands with a JSON draft containing a
+\fBpython_check\fR object. Specify the literal argv and stdin,
+expected stdout byte count and SHA-256, and expected exit. Standard
+error must be empty for a match. The entry and inputs must be
+reviewed Python files.
+.PP
+Use an input with a published execution or patch_execution and exact
+path. A separately published check script may be the entry. The
+review binds the selected artifact and check to the verified guest
+interpreter. Publication is independent of verification. A mismatch
+leaves the artifact published and only records a failed check.
+The Director result reports bounded stdout evidence and exit status.
+The optional guest is not a package installer and cannot load native
+Python extension packages.
+.SS Queue reviewed repository inference
+.PP
+Queue a repository recipient approval by its numeric approval ID.
+The enqueue, list, and pending cancellation commands do not open
+provider credentials. Reopen the same Director state to inspect
+the queue after reconnecting.
+.EX
+area51 auth repository-queue-enqueue "$state" "$recipient_approval"
+area51 auth repository-queue-list "$state"
+area51 auth repository-queue-cancel "$state" "$job"
+.EE
+.PP
+In the Director console, use
+.BR /queue ,
+.BR "/queue add APPROVAL" ,
+or
+.BR "/queue cancel JOB" .
+Manual enqueue requires the normal reviewed repository run command.
+Reuse the exact reviewed route and account arguments. To opt in to
+background dispatch for a newly queued approval, use:
+.EX
+area51 auth repository-queue-enqueue "$state" "$recipient_approval" \
+  \-\-accept-provider-usage-without-hard-cap
+.EE
+.PP
+The console equivalent is
+.BR "/queue start APPROVAL \-\-accept-provider-usage-without-hard-cap" .
+List results after reopening the same state. If a background runner
+is lost, use
+.BR "/queue resume"
+or
+.BR "area51 auth repository-queue-resume STATE" .
+This resumes only previously consented automatic dispatches. It
+does not retry a claimed approval, including a run with uncertain
+provider usage. Jobs keep their same-account ordering. To diagnose
+a queue that remains pending after resume, check the exact reviewed
+profile, installation and approval expiry. There is no route fallback.
 .SS Review fixed Assembly feedback
 .PP
 After a successful managed run, create a JSON draft with
@@ -2164,8 +2969,8 @@ are internal process entry points and are not operator commands.
 .SS Runtime and isolation
 .TP
 .BI "area51 poc runtime " BUNDLE
-Validate the pinned native API configuration and inherited descriptor
-cleanup. This preflight does not boot a guest.
+Validate the pinned native API configuration, block-device export, and
+inherited descriptor cleanup. This preflight does not boot a guest.
 .TP
 .B area51 poc confinement-capabilities
 Report the prerequisites and local facility checks for VMM confinement.
@@ -2628,3 +3433,12 @@ and
 .I SECURITY_TEST_REPORT.md
 in the reviewed source tree for exact release evidence, platform
 requirements, and deployment decisions.
+
+.SS Repository replacement size
+New repository Assignment drafts grow from 16384 to at most 49152 bytes.
+Set output_bytes for a fixed limit or set output_auto_grow_to to approve
+a separate growth ceiling. The review binds the grant to one
+existing UTF-8 path and exact base digest. Older reviewed capsules keep 4096
+bytes. The budget does not enlarge staged input revisions or authorize
+additional files. Run acceptance checks before treating a published patch as
+correct.

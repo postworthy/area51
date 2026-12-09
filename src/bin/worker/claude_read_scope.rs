@@ -16,6 +16,9 @@ use area51::protocol::{
     CLAUDE_MANAGED_SETTINGS, CLAUDE_UNSELECTED_FIXTURE_FILE, claude_fixture_read_policy,
 };
 use serde_json::{Value, json};
+#[path = "claude_environment.rs"]
+pub(super) mod environment;
+pub(super) use environment::run as run_oci;
 
 use super::{
     claude_preflight::{self, HOME, UID},

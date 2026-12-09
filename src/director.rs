@@ -9,6 +9,9 @@ mod help_tool;
 mod hud;
 mod local_chat;
 mod local_sessions;
+mod operator;
+mod operator_chat;
+pub(crate) use operator::run_job as run_operator_job;
 pub(crate) mod snapshot;
 mod terminal_text;
 

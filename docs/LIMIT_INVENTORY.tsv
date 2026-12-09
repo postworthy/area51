@@ -1,0 +1,856 @@
+path	line	name	definition	disposition	rationale
+.github/workflows/checks.yml	14	inline	timeout-minutes: 15	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+fixtures/clean-room/reference.rs	6	LIMIT	8192	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+fixtures/three-locks/director/transcript-oracle.rs	11	DEADLINE	Duration::from_secs(15)	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+fixtures/three-locks/director/transcript-oracle.rs	12	POLL_INTERVAL	Duration::from_millis(5)	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+fixtures/three-locks/director/transcript-oracle.rs	64	inline	assert!(input.len() <= 128);	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/build-assembly-python.sh	15	inline	curl -fLsS --retry 2 --max-filesize 100000000 \	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+ops/build-macos-krun-sysroot.sh	26	inline	curl -fLsS --retry 2 --max-time 40 --max-filesize 4194304 "$snapshot/$pool" -o "$input"	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+ops/build-rustup.sh	78	inline	--max-time 120 --max-filesize 33554432 \	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+ops/functional-live-evidence.py	41	MAX_RECORD	1024 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+ops/functional-mvp.py	20	inline	SSH_OPTIONS = ("-oBatchMode=yes", "-oConnectTimeout=8", "-oStrictHostKeyChecking=yes",	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+ops/functional-mvp.py	47	MAX_ARCHIVE	2 * 1024 ** 3	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+ops/functional-mvp.py	48	MAX_FILE	32 * 1024 ** 2	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+ops/functional-mvp.py	49	MAX_COLLECTION	4 * 1024 ** 3	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+ops/functional-mvp.py	563	deadline	time.monotonic() + 5400	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+ops/functional-mvp.py	713	deadline	time.monotonic() + 1800	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+ops/probe-director-assistant.py	311	deadline	time.monotonic() + 5	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/probe-director-assistant.py	325	deadline	time.monotonic() + 7	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/probe-director-ui.py	262	deadline	time.monotonic() + 30	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/probe-director-ui.py	273	deadline	time.monotonic() + 30	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/probe-director-ui.py	386	deadline	time.monotonic() + 20	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/probe-director-ui.py	488	inline	require(expected, b"Lifetime inference requests reserved 0 | limit 3")	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/probe-director-ui.py	583	timeout	12,	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/review-mvp-evidence.py	62	MAX_LOG_BYTES	8 * 1024 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+ops/run-three-locks-native.sh	150	rules_limit	int(sys.argv[2])	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+ops/run-three-locks-native.sh	157	limit	rules_limit if module == "rules" else 3	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+ops/smoke-director-alerts.py	24	deadline	time.monotonic() + 12	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-managed-assembly.sh	52	inline	sleep 0.02	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-managed-assembly.sh	111	inline	sleep 0.02	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-managed-assembly.sh	346	inline	sleep 0.02	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-managed-assembly.sh	406	inline	sleep 0.02	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-managed-assembly.sh	623	feedback_retry	$(execution_for 809 "$workspace/feedback-retry")	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-managed-assembly.sh	1086	inline	grep -Fx 'Worker reservations 1 | held leases 1 | recoverable 0 | retained 0 | unplaced legacy 0 | limit 1' "$workspace/after-denied-program-capacity"	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-managed-assembly.sh	1094	inline	grep -Fx 'Worker reservations 1 | held leases 1 | recoverable 0 | retained 0 | unplaced legacy 0 | limit 2' "$workspace/live-program-resources"	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-managed-assembly.sh	1101	independent_capacity	$(execution_for 832 "$workspace/independent-capacity")	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-managed-assembly.sh	1124	inline	grep -Fx 'Worker reservations 0 | held leases 0 | recoverable 0 | retained 0 | unplaced legacy 0 | limit 2' "$workspace/after-assembly-resources"	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-managed-assembly.sh	1246	capacity_parent	$(execution_for 830 "$workspace/child-capacity-denied")	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-managed-assembly.sh	1251	capacity_parent	$(execution_for 830 "$workspace/child-capacity-admitted")	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-managed-assembly.sh	1252	capacity_child	$(execution_for 831 "$workspace/child-capacity-admitted")	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-managed-assembly.sh	1264	inline	grep -Fx 'Worker reservations 1 | held leases 0 | recoverable 1 | retained 0 | unplaced legacy 0 | limit 1' "$workspace/abandoned-program-resources"	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-managed-assembly.sh	1269	inline	grep -Fx 'Worker reservations 0 | held leases 0 | recoverable 0 | retained 0 | unplaced legacy 0 | limit 1' "$workspace/recovered-program-resources"	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-managed-assembly.sh	1297	inline	grep -Fx 'Worker reservations 1 | held leases 0 | recoverable 1 | retained 0 | unplaced legacy 0 | limit 1' "$workspace/assembly-abandoned-resources"	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-managed-assembly.sh	1343	deadline	time.monotonic() + 30	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-managed-assembly.sh	1404	deadline	$(( $(date +%s) + 8 ))	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-managed-assembly.sh	1433	parent_deadline	$(( $(date +%s) + 10 ))	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-managed-assembly.sh	1434	child_deadline	$((parent_deadline + 60))	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-managed-assembly.sh	1700	request_limit	$(sed -nE 's/^.* \| reserved ([1-9][0-9]*)$/\1/p' "$workspace/request-limit-initial")	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-package.sh	264	inline	sleep 0.05	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-package.sh	285	count	1 if mode == "interrupt" else 2	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-package.sh	293	deadline	time.monotonic() + 120	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-package.sh	516	review_limits	(synthetic-model 3 8192)	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-package.sh	522	review_limits	(synthetic-model 8192)	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-package.sh	1154	inline	sleep 0.01	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-repository-patch.sh	132	count	2	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-repository-patch.sh	136	count	5	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-research-staging.sh	372	model_timeout_seconds	int(sys.argv[5]),	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/smoke-research-staging.sh	373	retry	dict(assignment=42, verification_review_sha256=report["review_sha256"],	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+ops/stage-notices.sh	4	inline	curl -fLsS --retry 2 --max-time 30 --max-filesize 2097152 "$url" -o "$destination"	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/agent.rs	65	MAX_TURNS	8	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/agent.rs	66	MAX_TEXT_DELTAS	8	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/agent.rs	67	MAX_ARTIFACT_BYTES	4096	split	Make the workload budget configurable. Retain a separately enforced protocol or storage ceiling.
+src/agent.rs	68	MAX_OUTPUT_EXCERPT_LINES	32	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/agent.rs	69	MAX_OUTPUT_EXCERPT_BYTES	1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/agent.rs	70	MAX_FRAME	MAX_ARTIFACT_BYTES	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/agent.rs	97	TURN_FRAME_LEN	2 + TURN_NONCE_LEN	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/agent.rs	335	MAX_INFORMATION_FIELD_BYTES	512	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/agent.rs	2907	inline	stream.set_read_timeout(Some(Duration::from_secs(3)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/agent.rs	2908	inline	stream.set_write_timeout(Some(Duration::from_secs(3)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/area51-worker.rs	139	inline	let deadline = Instant::now() + Duration::from_secs(2);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/area51-worker.rs	151	inline	thread::sleep(Duration::from_millis(5));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/area51-worker.rs	243	inline	if TcpStream::connect_timeout(&target.into(), Duration::from_millis(500)).is_err() {	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/area51-worker.rs	250	inline	udp.set_read_timeout(Some(Duration::from_millis(500)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/area51-worker.rs	390	inline	thread::sleep(Duration::from_secs(1));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/area51-worker.rs	997	inline	if path.len() > 128 || !Path::new(path).is_absolute() {	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/area51-worker.rs	1241	inline	.take(3000)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/area51-worker.rs	1453	CHUNK_MIB	8	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_post_login.rs	46	inline	let deadline = Instant::now() + Duration::from_secs(5);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_post_login.rs	51	inline	let short = Instant::now() + Duration::from_millis(100);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_preflight.rs	73	inline	.take(4097)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_preflight.rs	75	inline	if result.is_err() || output.len() > 4096 {	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_proxy.rs	17	TIME_LIMIT	Duration::from_secs(5)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_proxy.rs	18	RELAY_LIMIT	Duration::from_secs(18)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_proxy.rs	19	inline	const TICK: Duration = Duration::from_millis(5);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_proxy.rs	203	inline	.take(1025)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_proxy.rs	220	inline	|| output.len() > 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_proxy.rs	241	inline	if header.len() >= 1024 {	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_proxy.rs	249	inline	if prefix[0] != 22 || payload == 0 || payload + prefix.len() > 4096 {	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_read_scope.rs	36	WINDOW	Duration::from_secs(5)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_read_scope.rs	84	inline	.take(257)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_read_scope.rs	137	inline	(output.len() <= 256 && plain == expected.as_bytes()).then(|| plain.to_vec())	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_read_scope.rs	626	inline	thread::sleep(Duration::from_millis(10));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	33	TIMEOUT	Duration::from_secs(5)	soft-candidate	Consider a reviewed, lower operator-selected value inside an enforced ceiling.
+src/bin/worker/claude_terminal.rs	34	STATUS_LIMIT	4096	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	35	PROMPT_LIMIT	4096	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	312	inline	thread::sleep(Duration::from_millis(50));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	378	inline	broker.deadline = Instant::now() + Duration::from_millis(100);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	466	inline	let deadline = login_deadline.min(Instant::now() + Duration::from_secs(40));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	550	inline	let deadline = login_deadline.min(Instant::now() + Duration::from_secs(25));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	584	inline	let deadline = login_deadline.min(Instant::now() + Duration::from_secs(40));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	685	inline	thread::sleep(Duration::from_millis(50));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	719	inline	.find_map(|addr| TcpStream::connect_timeout(&addr, Duration::from_millis(250)).ok());	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	744	inline	let deadline = Instant::now() + Duration::from_secs(4);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	765	inline	deadline: Instant::now() + Duration::from_secs(1),	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	771	inline	deadline: Instant::now() + Duration::from_secs(2),	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	823	inline	thread::sleep(Duration::from_millis(5))	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	834	inline	thread::sleep(Duration::from_millis(50));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	852	inline	thread::sleep(Duration::from_millis(5));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	872	inline	let deadline = Instant::now() + Duration::from_secs(16);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	911	inline	Instant::now() + Duration::from_secs(5),	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	916	inline	deadline: Instant::now() + Duration::from_secs(5),	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	953	inline	link.deadline = Instant::now() + Duration::from_millis(100);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	1017	inline	broker.deadline = Instant::now() + Duration::from_millis(100);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	1113	inline	Duration::from_millis(2800)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	1115	inline	Duration::from_secs(1)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	1127	inline	deadline - Duration::from_millis(600),	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	1151	DISCARD_LIMIT	64 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	1192	inline	thread::sleep(Duration::from_millis(5))	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	1223	inline	receipt.await_invocation(&mut master, expected, deadline - Duration::from_secs(1));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	1286	DISCARD_LIMIT	64 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	1323	inline	thread::sleep(Duration::from_millis(5))	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	1486	inline	let timeout = Duration::from_millis(500);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	1497	inline	receipt.set_read_timeout(Some(Duration::from_secs(6)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	1916	inline	.take(2)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	2220	inline	thread::sleep(Duration::from_millis(5));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	2326	inline	deadline: Instant::now() + Duration::from_millis(20),	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	2341	inline	host.set_read_timeout(Some(Duration::from_secs(1)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	2356	inline	host.set_read_timeout(Some(Duration::from_secs(1)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	2376	inline	let deadline = Instant::now() + Duration::from_secs(1);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_terminal.rs	2413	inline	Instant::now() + Duration::from_millis(20),	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/claude_volume.rs	118	inline	if bytes.len() > 128 * 1024 {	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/contractor.rs	23	RPC_BYTES	128 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/contractor.rs	104	inline	let _ = stderr.take(1024).read_to_end(&mut buffer);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/contractor.rs	176	inline	.filter(|value| !value.is_empty() && value.len() <= 128)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/contractor.rs	188	inline	.filter(|value| !value.is_empty() && value.len() <= 128)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/contractor.rs	283	inline	let mut socket = accept_request(&listener, Duration::from_secs(20))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/contractor.rs	318	inline	let mut follow_up = accept_request(&listener, Duration::from_secs(4))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/contractor.rs	334	inline	socket.set_read_timeout(Some(Duration::from_secs(5)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/contractor.rs	335	inline	socket.set_write_timeout(Some(Duration::from_secs(5)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/contractor.rs	341	inline	thread::sleep(Duration::from_millis(5));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/contractor.rs	429	inline	request.by_ref().take(2048).read_line(&mut line)?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/contractor.rs	438	inline	let read = request.by_ref().take(2048).read_line(&mut line)?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/guest_principal.rs	21	TIMEOUT	Duration::from_secs(2)	soft-candidate	Consider a reviewed, lower operator-selected value inside an enforced ceiling.
+src/bin/worker/guest_principal.rs	149	inline	thread::sleep(Duration::from_millis(5));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/guest_principal.rs	180	inline	thread::sleep(Duration::from_millis(5));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/network.rs	13	TIMEOUT	Duration::from_millis(500)	soft-candidate	Consider a reviewed, lower operator-selected value inside an enforced ceiling.
+src/bin/worker/network.rs	15	MAX_ROUTE_BYTES	16 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/repository.rs	25	RUN_TIMEOUT	Duration::from_secs(30)	soft-candidate	Consider a reviewed, lower operator-selected value inside an enforced ceiling.
+src/bin/worker/repository.rs	32	MAX_DIAGNOSTIC_BYTES	3000	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/repository.rs	33	MAX_TEST_REPORT_BYTES	64 * 1024	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+src/bin/worker/repository.rs	395	inline	thread::sleep(Duration::from_millis(10));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/repository.rs	422	inline	.is_some_and(|count| count > 0)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/repository_oracle.rs	22	MAX_EXECUTABLE_BYTES	16 * 1024 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/repository_oracle.rs	23	POLL_INTERVAL	Duration::from_millis(5)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/repository_oracle.rs	258	inline	Instant::now() + Duration::from_secs(2)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/repository_oracle.rs	297	inline	observe(child, 0, Instant::now() + Duration::from_millis(20))	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/research_reference.rs	111	inline	Instant::now() + Duration::from_secs(30),	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/research_reference.rs	191	inline	libc::setrlimit(	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/research_reference.rs	231	inline	thread::sleep(Duration::from_millis(5));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/bin/worker/sibling.rs	80	inline	client.set_read_timeout(Some(Duration::from_secs(1)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/budget_policy.rs	6	MIN_MODEL_TOKEN_ALLOWANCE	8_192	hard	Repository token extension safety bound; reviewed per-execution budgets stay below it.
+src/budget_policy.rs	7	MAX_REPOSITORY_REQUEST_SECONDS	120	hard	Repository token extension safety bound; reviewed per-execution budgets stay below it.
+src/budget_policy.rs	8	MAX_REPOSITORY_WORKER_SECONDS	600	hard	Repository token extension safety bound; reviewed per-execution budgets stay below it.
+src/budget_policy.rs	9	DEFAULT_REPOSITORY_REQUEST_SECONDS	55	hard	Repository token extension safety bound; reviewed per-execution budgets stay below it.
+src/budget_policy.rs	10	DEFAULT_REPOSITORY_WORKER_SECONDS	210	hard	Repository token extension safety bound; reviewed per-execution budgets stay below it.
+src/budget_policy.rs	44	inline	"invalid repository timing: request limit 1–120 s, worker limit greater than requests and at most 600 s, extension requires a token policy and a larger bounded request limit",	hard	Repository token extension safety bound; reviewed per-execution budgets stay below it.
+src/budget_policy.rs	85	MAX_EXTENSION_TOKENS	1_000_000	hard	Repository token extension safety bound; reviewed per-execution budgets stay below it.
+src/budget_policy.rs	86	MAX_EXTENSION_REQUESTS	8	hard	Repository token extension safety bound; reviewed per-execution budgets stay below it.
+src/budget_policy.rs	87	MAX_JUSTIFICATION_BYTES	512	hard	Repository token extension safety bound; reviewed per-execution budgets stay below it.
+src/budget_policy.rs	88	MANUAL_WAIT_SECONDS	30	hard	Repository token extension safety bound; reviewed per-execution budgets stay below it.
+src/capsule.rs	9	MAX_BRIEF_BYTES	4096	split	Make the workload budget configurable. Retain a separately enforced protocol or storage ceiling.
+src/capsule.rs	68	MAX_ENCODED_BYTES	4 + 1 + 4 + 2 + MAX_BRIEF_BYTES	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/claude_assignment.rs	14	MAX_CLAUDE_ASSIGNMENT_BRIEF_BYTES	1000	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/claude_assignment.rs	15	MAX_CLAUDE_ASSIGNMENT_OUTPUT_BYTES	MAX_ARTIFACT_BYTES - 32	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/claude_callback.rs	11	CHUNK	4096	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/claude_callback.rs	12	LIMIT	64 * 1024	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/claude_callback.rs	28	inline	if fields.next().is_some() || encoded.len() > 192 {	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/claude_callback.rs	167	inline	thread::sleep(Duration::from_millis(20));	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/claude_callback.rs	219	inline	browser.set_read_timeout(Some(Duration::from_secs(2)))?;	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/claude_callback.rs	220	inline	cli.set_read_timeout(Some(Duration::from_secs(2)))?;	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/claude_callback.rs	221	inline	let deadline = Instant::now() + Duration::from_secs(3);	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/claude_live_smoke.rs	5	BUDGET_USD	"0.10"	soft-candidate	Consider a reviewed, lower operator-selected value inside an enforced ceiling.
+src/clean_room_wire.rs	10	MAX_SPEC_BYTES	8192	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/clean_room_wire.rs	12	MAX_VERIFY_CASES	16	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/clean_room_wire.rs	13	MAX_RESEARCH_RECEIPTS	16	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/cli_help.rs	104	inline	"area51 commission preview <state-directory> <parent-assignment> <child-assignment> [--child-budget <1-8>]\narea51 commission approve <state-directory> <parent-assignment> <child-assignment> <reviewed-file> [--child-budg	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/confinement.rs	275	inline	if disk.len() <= 1 =>	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/confinement.rs	754	inline	thread::sleep(Duration::from_millis(20));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/confinement.rs	819	MIN_ABI	6	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/confinement/network.rs	18	IO_TIMEOUT	Duration::from_secs(1)	soft-candidate	Consider a reviewed, lower operator-selected value inside an enforced ceiling.
+src/confinement/network.rs	148	inline	thread::sleep(Duration::from_millis(1));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/confinement/process.rs	18	inline	const WAIT: Duration = Duration::from_secs(2);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/confinement/process.rs	20	FILE_BYTES	b"synthetic process descriptor"	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/confinement/process.rs	134	inline	channel.set_read_timeout(Some(Duration::from_millis(25)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/confinement/shared_memory.rs	13	NONCE_BYTES	12	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/conformance.rs	33	MAX_AGE_SECONDS	24 * 60 * 60	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/conformance.rs	34	MAX_RECORD_BYTES	16 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/conformance.rs	35	MAX_MANIFEST_BYTES	64 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/conformance/activation.rs	16	MAX_PREVIEW_BYTES	256 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/conformance/activation.rs	17	MAX_ACTIVATION_BYTES	1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/conformance/activation.rs	18	LIFETIME_SECONDS	3600	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/conformance/authority.rs	19	LIFETIME_SECONDS	120	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/conformance/authority.rs	20	MAX_RESPONSE	256	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/conformance/authority.rs	215	inline	if count < 0 {	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/conformance/authority.rs	317	inline	let read = || read_response(input.as_fd(), Instant::now() + Duration::from_millis(100));	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/conformance/authority/issuer.rs	28	MAX_CHALLENGE	1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/conformance/authority/issuer.rs	29	RELAY_WRITE_TIMEOUT	Duration::from_secs(2)	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/conformance/authority/issuer.rs	30	MAX_RECORD	2048	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/conformance/authority/issuer.rs	31	MAX_KEY	1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/conformance/authority/issuer.rs	779	inline	|response, current| output.send(response, Duration::from_millis(40), current),	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/conformance/authority/issuer.rs	787	inline	assert!((Duration::from_millis(40)..Duration::from_secs(2)).contains(&elapsed));	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/conformance/authority/issuer.rs	814	inline	|response, current| output.send(response, Duration::from_millis(100), current),	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/conformance/deployment/network_scope.rs	64	inline	.take(65_537)	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/conformance/deployment/network_scope.rs	66	inline	if resolver.len() > 65_536 {	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/conformance/deployment/network_scope/routes.rs	20	MAX_DUMP_BYTES	1024 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/conformance/deployment/network_scope/routes/linux.rs	12	DUMP_TIMEOUT	Duration::from_secs(1)	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/conformance/deployment/rehearsal.rs	47	MAX_CHALLENGE_BYTES	1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/conformance/deployment/rehearsal.rs	453	inline	stream.set_read_timeout(Some(Duration::from_secs(120)))?;	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/conformance/deployment/rehearsal.rs	454	inline	stream.set_write_timeout(Some(Duration::from_secs(3)))?;	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/conformance/helper_entitlements.rs	35	MAX_ENTITLEMENTS_BYTES	16 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/conformance/lifecycle.rs	8	MAX_SAMPLE_SPAN_NS	1_000_000	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/conformance/lifecycle.rs	12	MAX_WALL_DRIFT_NS	5 * NANOS_PER_SECOND	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/director.rs	47	MAX_RECORD_BYTES	1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/assistant.rs	22	MAX_PROMPT	16 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/assistant.rs	25	MAX_HISTORY	64 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/assistant.rs	26	MAX_OUTPUT	4 * 1024 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/assistant.rs	27	MAX_WIRE	64 * 1024 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/assistant.rs	28	MAX_EVENT	8 * 1024 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/assistant.rs	29	CHAT_DEADLINE	Duration::from_secs(600)	soft-candidate	Consider a reviewed, lower operator-selected value inside an enforced ceiling.
+src/director/assistant.rs	30	MODEL_LOOKUP_TIMEOUT	Duration::from_secs(15)	soft-candidate	Consider a reviewed, lower operator-selected value inside an enforced ceiling.
+src/director/assistant.rs	31	MAX_MODEL_BYTES	64 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/assistant.rs	71	LIMIT	16 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/assistant.rs	113	inline	|| model.len() > 160	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/assistant.rs	172	inline	|| token.len() > 8192	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/assistant.rs	1011	inline	.take(9)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/assistant.rs	1271	inline	assert!(prompt.len() < 1700);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/assistant_preference.rs	16	MAX_BYTES	2048	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/assistant_preference.rs	44	inline	|| record.selection.len() > 256	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/assistant_store.rs	20	MAX_SYSTEM_PROMPT	8192	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/assistant_store.rs	21	MAX_CHAT_BYTES	32 * 1024 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/assistant_store.rs	22	MAX_CHAT_MESSAGES	2_048	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/assistant_store.rs	24	MAX_RECORD	6 * MAX_CHAT_BYTES as u64 + 1024 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/assistant_store.rs	25	MAX_RESULTS	25	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/assistant_store.rs	251	inline	.take(64)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/assistant_store.rs	272	inline	|| record.route_label.len() > 256	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/console.rs	41	MAX_COMMAND_BYTES	256	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/console.rs	42	MAX_JOB_EVENT_BYTES	4096	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/console.rs	234	inline	channel.set_read_timeout(Some(Duration::from_secs(5)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/console.rs	235	inline	channel.set_write_timeout(Some(Duration::from_secs(1)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/console.rs	255	inline	error.to_string().chars().take(256).collect(),	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/console.rs	1288	inline	assert!(observed.contains("Lifetime inference requests reserved 0 | limit 3"));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/help_tool.rs	9	MAX_OPERATOR_ARGUMENT_BYTES	32 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/help_tool.rs	10	MAX_LOOKUPS	5	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/help_tool.rs	11	MAX_OPERATOR_LOOKUPS	24	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/help_tool.rs	160	inline	if self.arguments.len() > 256 {	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/help_tool.rs	167	inline	|| key.len() > 120	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/hud.rs	41	COMMAND_BUFFER_BYTES	128 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/hud.rs	42	CHAT_SCROLLBACK_BYTES	8 * 1024 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/hud.rs	43	MAX_VISIBLE_ENTRIES	256	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/hud.rs	44	MAX_LOGICAL_LINE_BYTES	16 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/hud.rs	52	TELEPORT_FRAME	Duration::from_millis(120)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/hud.rs	53	TELEPORT_FRAMES	12	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/hud.rs	54	WORDMARK_FRAMES	36	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/hud.rs	250	inline	match self.incoming.recv_timeout(Duration::from_millis(250)) {	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/hud.rs	935	inline	if count > 0 {	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/hud.rs	1726	inline	if hud.busy.is_some() && last_tick.elapsed() >= Duration::from_millis(125) {	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/hud.rs	1742	inline	if event::poll(Duration::from_millis(32))? {	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/hud.rs	1824	inline	assert_eq!(teleport_index(Duration::from_millis(1439)), Some(11));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/hud.rs	1825	inline	assert_eq!(teleport_index(Duration::from_millis(1440)), None);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/hud.rs	1831	inline	assert_eq!(splash.animation_index(Duration::from_millis(349)), Some(0));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/hud.rs	1832	inline	assert_eq!(splash.animation_index(Duration::from_millis(350)), Some(1));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/hud.rs	1834	inline	splash.animation_index(Duration::from_millis(3580)),	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/hud.rs	1838	inline	splash.animation_index(Duration::from_millis(4179)),	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/hud.rs	1841	inline	assert_eq!(splash.animation_index(Duration::from_millis(4180)), None);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/hud.rs	1862	inline	splash.image(&art, Some(Duration::from_secs(5))).cells,	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/local_chat.rs	20	MAX_FRAME	32 * 1024 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/local_chat.rs	21	MAX_WIRE	64 * 1024 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/local_chat.rs	72	inline	|| name.len() > 100	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/local_chat.rs	73	inline	|| enabled.len() >= 32	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/local_chat.rs	123	inline	codex_account(&mut codex_connect(command, Duration::from_secs(5))?)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/local_chat.rs	342	inline	.filter(|id| !id.is_empty() && id.len() <= 256)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/local_chat.rs	387	inline	local.set_write_timeout(Some(Duration::from_secs(5)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/local_sessions.rs	24	MAX_STATUS_BYTES	8192	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/local_sessions.rs	25	STATUS_DEADLINE	Duration::from_secs(3)	soft-candidate	Consider a reviewed, lower operator-selected value inside an enforced ceiling.
+src/director/local_sessions.rs	120	inline	.take(3)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/local_sessions.rs	307	inline	thread::sleep(Duration::from_millis(15));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/local_sessions.rs	310	inline	thread::sleep(Duration::from_millis(15));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/operator.rs	26	MAX_PLAN_BYTES	64 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/operator.rs	27	MAX_ACTIONS	64	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/operator.rs	28	MAX_DIRECT_ACTIONS	256	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/operator.rs	29	MAX_RESULT_BYTES	2 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/operator.rs	30	MAX_GRANT_SECONDS	7_200	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/operator.rs	35	APPROVAL_WARNING_SECONDS	8	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/operator.rs	37	INPUT_FORMAT_SAMPLE_BYTES	4096	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/operator.rs	38	MAX_INLINE_CLEAN_ROOM_REVIEW_BYTES	192 * 1024	soft-candidate	Consider a reviewed, lower operator-selected value inside an enforced ceiling.
+src/director/operator.rs	39	MAX_RESEARCH_RECEIPTS	area51::clean_room_wire::MAX_RESEARCH_RECEIPTS	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/operator.rs	40	MAX_RESEARCH_PROBES_PER_ROUND	8	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/operator.rs	499	inline	&& value.len() <= 48	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/operator.rs	618	inline	if bytes.len() > 20 * 1024 * 1024 {	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/operator.rs	744	inline	|| plan.title.len() > 200	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/operator.rs	772	inline	|| step.args.len() > 20	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/operator.rs	776	inline	.any(|arg| arg.len() > 4096 || arg.chars().any(char::is_control))	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/operator.rs	1182	inline	|| name.len() > 120	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/operator.rs	1392	inline	let deadline = std::time::Instant::now() + std::time::Duration::from_secs(8);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/operator.rs	1407	inline	None => std::thread::sleep(std::time::Duration::from_millis(25)),	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/operator.rs	1437	inline	.is_some_and(|file| file.metadata().is_ok_and(|meta| meta.len() > 0))	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/operator.rs	1655	inline	self.plan.actions.len() > 1	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/operator.rs	2141	inline	|| proposal.brief.len() > 2048	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/operator.rs	2404	inline	let bytes = crate::director_assignment::read_file(path, 8192)?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/operator.rs	2477	inline	let content = crate::director_assignment::read_file(&input_path, 96 * 1024)?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/operator.rs	2619	inline	let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/operator.rs	2625	inline	std::thread::sleep(std::time::Duration::from_millis(25));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/operator.rs	2632	inline	&& name.len() <= 120	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/operator.rs	3114	inline	open(path)?.take(16 * 1024).read_to_end(&mut body)?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director/snapshot.rs	35	MAX_MANIFEST_BYTES	4096	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/director/snapshot.rs	37	MAX_DATABASE_BYTES	256 * 1024 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/director/snapshot.rs	38	COPY_TIMEOUT	Duration::from_secs(30)	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/director/snapshot.rs	40	MAX_RECOVERY_DESCRIPTOR_BYTES	64 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/director/snapshot.rs	1539	inline	let deadline = Instant::now() + Duration::from_secs(5);	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/director/snapshot/sealed.rs	28	HEADER_BYTES	16	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/director/snapshot/sealed.rs	29	NONCE_BYTES	12	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/director/snapshot/sealed.rs	30	TAG_BYTES	16	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/director/snapshot/sealed.rs	31	KEY_BYTES	32	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/director/snapshot/sealed.rs	32	SIGNATURE_BYTES	64	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/director/snapshot/sealed.rs	33	INNER_PREFIX_BYTES	4 + SIGNATURE_BYTES	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/director/snapshot/sealed.rs	34	MAX_PAYLOAD_BYTES	INNER_PREFIX_BYTES + MAX_MANIFEST_BYTES as usize + MAX_DATABASE_BYTES as usize	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/director/snapshot/volatile_review.rs	32	NONCE_BYTES	32	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/director/snapshot/volatile_review.rs	33	DIRECTOR_BYTES	16	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/director/snapshot/volatile_review.rs	34	CHALLENGE_BYTES	PROOF_MAGIC.len() + DIRECTOR_BYTES + NONCE_BYTES	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/director/snapshot/volatile_review.rs	35	SIGNATURE_BYTES	64	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/director/snapshot/volatile_review.rs	219	inline	thread::sleep(Duration::from_millis(10).min(wait));	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/director/snapshot/volatile_review.rs	285	inline	.filter(|time| *time >= Duration::from_millis(1))	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/director/snapshot/volatile_review.rs	562	inline	let (mut producer, mut reviewer) = channels(Instant::now() + Duration::from_secs(3))?;	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/director/snapshot/volatile_review.rs	579	inline	let deadline = Instant::now() + Duration::from_secs(3);	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/director/snapshot/volatile_review.rs	628	inline	let deadline = Instant::now() + Duration::from_secs(4);	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/director/snapshot/volatile_review.rs	701	inline	let deadline = Instant::now() + Duration::from_secs(4);	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/director/snapshot/volatile_review.rs	769	inline	let (_blocked, receiver) = channels(Instant::now() + Duration::from_millis(100))?;	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/director/snapshot/volatile_review.rs	779	inline	let deadline = Instant::now() + Duration::from_secs(3);	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/director/snapshot/volatile_review.rs	867	inline	let (sender, mut recipient) = channels(Instant::now() + Duration::from_secs(4))?;	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/director/snapshot/volatile_review.rs	938	inline	let (mut sender, receiver) = channels(Instant::now() + Duration::from_secs(3))?;	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/director/snapshot/witness.rs	16	MAX_BYTES	1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/director_assembly.rs	198	inline	let input = read_file(reviewed, 32 * 1024)?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director_assembly/patch_verifier.rs	50	inline	Action::Approve(path) => Some(read_file(path, 64 * 1024)?),	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director_assembly/repository.rs	32	MAX_DRAFT_BYTES	96 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director_assembly/repository.rs	33	MAX_REVIEW_BYTES	64 * 1024	soft-candidate	Consider a reviewed, lower operator-selected value inside an enforced ceiling.
+src/director_assignment.rs	43	MAX_INPUT_BYTES	32 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director_assignment/checkout.rs	26	DEFAULT_CHECKOUT_FILE_BYTES	20 * 1024 * 1024	soft-default	Director can set a checkout selection file budget.
+src/director_assignment/checkout.rs	27	MAX_CHECKOUT_FILE_BYTES	64 * 1024 * 1024	hard	Checkout implementation ceiling, separate from the selected budget.
+src/director_assignment/checkout.rs	28	MAX_CHECKOUT_SCAN_BYTES	64 * 1024 * 1024	hard	Checkout implementation ceiling, separate from the selected budget.
+src/director_assignment/checkout.rs	29	MAX_CHECKOUT_REVIEW_BYTES	1024 * 1024	hard	Checkout implementation ceiling, separate from the selected budget.
+src/director_assignment/claude.rs	35	MAX_REVIEW_BYTES	64 * 1024	soft-candidate	Consider a reviewed, lower operator-selected value inside an enforced ceiling.
+src/director_assignment/contractor/recipient.rs	429	inline	let approval = receive.recv_timeout(std::time::Duration::from_secs(1))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director_assignment/inference.rs	551	inline	let approval = receive_approval.recv_timeout(Duration::from_secs(1))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director_assignment/inference.rs	751	inline	let stopped = observe_stop.recv_timeout(Duration::from_secs(1))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director_assignment/inference.rs	753	inline	if elapsed >= Duration::from_secs(2) {	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director_assignment/repository.rs	216	inline	if read_file(approved, 96 * 1024)? != encoded.as_bytes() {	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director_assignment/repository_inference.rs	36	MAX_REVIEW_BYTES	512 * 1024	soft-candidate	Consider a reviewed, lower operator-selected value inside an enforced ceiling.
+src/director_assignment/repository_inference.rs	37	MAX_BUDGET_POLICY_BYTES	1024	hard	Repository token extension safety bound; reviewed per-execution budgets stay below it.
+src/director_assignment/repository_inference.rs	38	MANUAL_POLL	Duration::from_millis(250)	hard	Repository token extension safety bound; reviewed per-execution budgets stay below it.
+src/director_assignment/repository_inference.rs	346	inline	|| self.excluded.len() > 16	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director_assignment/repository_inference.rs	349	inline	|| text.len() > 128	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director_assignment/repository_inference/queue_fixture.rs	20	inline	if input.recv_timeout(Duration::from_secs(35))? != byte {	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director_web.rs	33	SESSION_TIME	Duration::from_secs(600)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director_web.rs	34	REQUEST_TIME	Duration::from_secs(2)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director_web.rs	36	MAX_OPERATIONS_PAGE_BYTES	512 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director_web.rs	38	CONFIRMATION_BODY_BYTES	CONFIRMATION_FIELD.len() + 64	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director_web.rs	199	inline	thread::sleep(Duration::from_millis(15));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director_web/artifact.rs	40	MAX_PROVENANCE_BYTES	64 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director_web/assembly.rs	185	inline	let browser = Browser::new(Duration::from_secs(1))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director_web/probe.rs	79	inline	let mut browser = Browser::new(Duration::from_secs(3))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director_web/probe.rs	270	inline	thread::sleep(expires.saturating_duration_since(Instant::now()) + Duration::from_millis(80));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director_web/probe.rs	292	inline	thread::sleep(Duration::from_millis(75));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/director_web/probe.rs	295	inline	thread::sleep(Duration::from_millis(25));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/handoff.rs	25	MAX_REVIEW_BYTES	16 * 1024	soft-candidate	Consider a reviewed, lower operator-selected value inside an enforced ceiling.
+src/handoff.rs	27	MAX_APPROVAL_BYTES	2048	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/handoff.rs	28	APPROVAL_LIFETIME_SECONDS	3600	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/host.rs	291	inline	wait_for_exit_within(watch, Duration::from_secs(7))	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/host.rs	372	inline	assert_eq!(usage.cpu, Duration::from_millis(290));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/host.rs	385	inline	wait_for_exit_within(&watch, Duration::from_secs(2))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/krun.rs	22	MEMORY_MIB	128	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/krun.rs	25	MAX_GUEST_MEMORY_KIB	MEMORY_MIB * 1024 + if cfg!(target_arch = "x86_64") { 16 * 1024 + 21_184 } else { 0 }	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/krun.rs	31	MAX_WORKER_BYTES	8 * 1024 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/krun.rs	32	COMPILER_MEMORY_MIB	768	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/krun.rs	41	MAX_COMPILER_BYTES	if cfg!(all(target_os = "macos", target_arch = "aarch64")) { // The pinned aarch64-musl Rust/Cargo overlay measured 808,714,249 // bytes on Apple silicon. Leave 8 MiB beyond the x86_64 cap without // changing the signed 	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/krun.rs	50	MAX_ASSEMBLY_PYTHON_BYTES	64 * 1024 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/krun.rs	51	MAX_COMPILER_ENTRIES	128	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/krun.rs	93	MAX_CODEX_BYTES	360 * 1024 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/krun.rs	264	inline	if index.is_empty() || index.len() > 16 * 1024 {	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/krun.rs	439	CLAUDE_DISK_BYTES	1024 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/ledger.rs	71	inline	director BLOB NOT NULL CHECK(length(director) = 16)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger.rs	78	RELEASE_TTL_SECONDS	600	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger.rs	93	inline	peer_pid INTEGER NOT NULL CHECK (peer_pid > 0)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger.rs	105	inline	digest BLOB PRIMARY KEY CHECK (length(digest) = 32),	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger.rs	106	inline	contents BLOB NOT NULL CHECK (length(contents) BETWEEN 1 AND 4096)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger.rs	122	inline	digest BLOB PRIMARY KEY CHECK(length(digest) = 32),	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger.rs	123	inline	contents BLOB NOT NULL CHECK(length(contents) BETWEEN 1 AND {max})	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger.rs	165	inline	digest BLOB NOT NULL CHECK(length(digest) = 32),	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger.rs	166	inline	contents BLOB NOT NULL CHECK(length(contents) BETWEEN 1 AND 4096),	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger.rs	171	inline	digest BLOB NOT NULL CHECK(length(digest) = 32),	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger.rs	201	inline	max_cells INTEGER NOT NULL CHECK(max_cells > 0)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger.rs	302	inline	source_digest BLOB NOT NULL CHECK(length(source_digest) = 32),	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger.rs	304	inline	payload BLOB NOT NULL CHECK(length(payload) BETWEEN 1 AND 4096),	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger.rs	324	inline	title TEXT NOT NULL CHECK(length(CAST(title AS BLOB)) BETWEEN 1 AND 120),	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger.rs	325	inline	body TEXT NOT NULL CHECK(length(CAST(body AS BLOB)) BETWEEN 1 AND 4096),	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger.rs	382	inline	body TEXT NOT NULL CHECK(length(CAST(body AS BLOB)) BETWEEN 1 AND 4096),	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger.rs	404	inline	payload BLOB NOT NULL CHECK(length(payload) BETWEEN 1 AND 4096),	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger.rs	669	inline	workers INTEGER NOT NULL CHECK(workers BETWEEN 1 AND 4294967295)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger.rs	698	inline	memory_mib INTEGER NOT NULL CHECK(memory_mib BETWEEN 1 AND 4294967295)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger.rs	822	inline	.busy_timeout(std::time::Duration::from_millis(100))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger.rs	839	inline	completion.recv_timeout(Duration::from_millis(50))	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger.rs	1925	inline	ORDER BY approval.id DESC LIMIT 1",	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger.rs	2444	MAX_MANIFEST_BYTES	32 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger.rs	4217	inline	.recv_timeout(Duration::from_secs(2))	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger/assembly_feedback.rs	36	inline	manifest_digest BLOB NOT NULL CHECK(length(manifest_digest) = 32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/assembly_feedback.rs	37	inline	recipient_review BLOB NOT NULL CHECK(length(recipient_review) = 32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/assembly_feedback.rs	38	inline	review_digest BLOB NOT NULL CHECK(length(review_digest) = 32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/assembly_feedback.rs	39	inline	payload_digest BLOB NOT NULL CHECK(length(payload_digest) = 32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/assembly_feedback.rs	257	inline	directory_identity BLOB NOT NULL CHECK(length(directory_identity) = 16),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/assembly_feedback.rs	258	inline	file_identity BLOB NOT NULL CHECK(length(file_identity) = 16),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/assembly_feedback.rs	1426	inline	assert!(start.elapsed() < Duration::from_secs(5));	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/assembly_feedback.rs	1427	inline	std::thread::sleep(Duration::from_millis(25));	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/assignment.rs	23	inline	review_digest BLOB NOT NULL CHECK(length(review_digest) = 32)	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/assignment.rs	34	inline	scratch TEXT NOT NULL UNIQUE CHECK(length(scratch) = 12),	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/assignment.rs	63	inline	ALTER TABLE director_assignment_reviews ADD COLUMN expires_at INTEGER CHECK(expires_at > 0);	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/assignment.rs	64	inline	ALTER TABLE director_execution_runs ADD COLUMN effective_expires_at INTEGER CHECK(effective_expires_at > 0);	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/assignment.rs	140	inline	source_digest BLOB NOT NULL CHECK(length(source_digest) = 32)	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/assignment.rs	839	inline	assert!(started.elapsed() < Duration::from_secs(5));	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/assignment.rs	840	inline	std::thread::sleep(Duration::from_millis(10));	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/assignment.rs	1176	inline	assert!(start.elapsed() < Duration::from_secs(5));	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/assignment.rs	1177	inline	std::thread::sleep(Duration::from_millis(25));	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/checkpoint.rs	28	inline	review_digest BLOB NOT NULL CHECK(length(review_digest) = 32)	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/claude_login.rs	17	inline	issuance BLOB NOT NULL UNIQUE CHECK(length(issuance) = 16 AND issuance <> zeroblob(16)),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/claude_login.rs	18	inline	review_digest BLOB NOT NULL UNIQUE CHECK(length(review_digest) = 32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/claude_login.rs	221	inline	let deadline = Instant::now() + Duration::from_secs(10);	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/claude_recipient.rs	13	inline	review_digest BLOB NOT NULL UNIQUE CHECK(length(review_digest) = 32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/clearance.rs	18	MAX_CELLS	2	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger/clearance.rs	24	inline	purpose TEXT NOT NULL CHECK(length(CAST(purpose AS BLOB)) BETWEEN 1 AND 160),	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/clearance.rs	25	inline	policy INTEGER NOT NULL CHECK(policy > 0),	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/clearance.rs	26	inline	review_digest BLOB NOT NULL UNIQUE CHECK(length(review_digest) = 32)	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/clearance.rs	51	inline	review_digest BLOB NOT NULL CHECK(length(review_digest) = 32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/clearance.rs	52	inline	policy INTEGER NOT NULL CHECK(policy > 0),	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/clearance.rs	53	inline	necessity TEXT NOT NULL CHECK(length(CAST(necessity AS BLOB)) BETWEEN 1 AND 512),	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/clearance.rs	54	inline	minimum_answer TEXT NOT NULL CHECK(length(CAST(minimum_answer AS BLOB)) BETWEEN 1 AND 512),	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/clearance.rs	177	inline	|| draft.payload.len() > 4096	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/clearance.rs	179	inline	|| draft.purpose.len() > 160	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/clearance.rs	933	inline	assert!(start.elapsed() < Duration::from_secs(5));	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/clearance.rs	934	inline	std::thread::sleep(Duration::from_millis(25));	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/commissioning.rs	13	inline	review_digest BLOB NOT NULL CHECK(length(review_digest) = 32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/commissioning.rs	14	inline	policy INTEGER NOT NULL CHECK(policy > 0)	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/commissioning.rs	29	BUDGET_SCHEMA	" CREATE TABLE director_commission_budgets ( parent_assignment INTEGER PRIMARY KEY REFERENCES director_commission_reviews(parent_assignment), child_launches INTEGER NOT NULL CHECK(child_launches BETWEEN 1 AND 8) ) STRICT	soft-candidate	Consider a reviewed, lower operator-selected value inside an enforced ceiling.
+src/ledger/commissioning.rs	32	inline	child_launches INTEGER NOT NULL CHECK(child_launches BETWEEN 1 AND 8)	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/commissioning.rs	52	DEFAULT_CHILD_BUDGET	1	soft-candidate	Consider a reviewed, lower operator-selected value inside an enforced ceiling.
+src/ledger/commissioning.rs	53	MAX_CHILD_BUDGET	8	soft-candidate	Consider a reviewed, lower operator-selected value inside an enforced ceiling.
+src/ledger/contractor.rs	12	inline	review_digest BLOB NOT NULL CHECK(length(review_digest) = 32)	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/inference.rs	34	inline	request_digest BLOB NOT NULL CHECK (length(request_digest) = 32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/inference.rs	39	inline	input_tokens INTEGER NOT NULL CHECK (input_tokens >= 0),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/inference.rs	40	inline	output_tokens INTEGER NOT NULL CHECK (output_tokens >= 0),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/inference.rs	83	PROGRAM_REQUEST_BUDGET_SCHEMA	" CREATE TABLE program_inference_request_limits ( program TEXT PRIMARY KEY REFERENCES programs(name), max_requests INTEGER NOT NULL CHECK (max_requests BETWEEN 0 AND 4294967295) ) STRICT	soft-candidate	Consider a reviewed, lower operator-selected value inside an enforced ceiling.
+src/ledger/inference.rs	86	inline	max_requests INTEGER NOT NULL CHECK (max_requests BETWEEN 0 AND 4294967295)	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/inference.rs	92	PROGRAM_REQUEST_BUDGET_EXHAUSTED	"Program inference request budget exhausted"	soft-candidate	Consider a reviewed, lower operator-selected value inside an enforced ceiling.
+src/ledger/inference.rs	105	inline	admission_tokens INTEGER NOT NULL CHECK (admission_tokens >= 0)	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/inference.rs	109	inline	allowance INTEGER NOT NULL CHECK (allowance > 0)	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/inference.rs	746	inline	WHERE request.execution = ?1 ORDER BY request.id DESC LIMIT 1",	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/inference.rs	786	inline	ORDER BY d.id DESC LIMIT 1",	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/inference/budget.rs	16	inline	previous_tokens INTEGER NOT NULL CHECK(previous_tokens > 0),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/inference/budget.rs	19	inline	justification TEXT NOT NULL CHECK(length(CAST(justification AS BLOB)) BETWEEN 1 AND 512),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/inference/budget.rs	25	inline	approved_tokens INTEGER CHECK(approved_tokens > 0),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/inference/budget.rs	213	inline	ORDER BY r.id DESC LIMIT 1", params![execution,assignment],	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/inference/repository/queue.rs	17	inline	director BLOB NOT NULL CHECK(length(director)=16),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/inference/repository/queue.rs	19	inline	account_key BLOB NOT NULL CHECK(length(account_key)=32)	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/inference/repository/queue.rs	30	inline	director BLOB NOT NULL CHECK(length(director)=16),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/inference/repository/queue.rs	32	inline	account_key BLOB NOT NULL CHECK(length(account_key)=32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/inference/repository/queue.rs	35	inline	nonce BLOB UNIQUE CHECK(length(nonce)=16),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/inference/repository/queue.rs	65	inline	descriptor BLOB NOT NULL CHECK(length(descriptor) BETWEEN 1 AND 8192)	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/inference/repository/queue.rs	186	inline	ORDER BY q.id LIMIT 1",	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/inference_cost.rs	14	inline	ceiling_micro_usd INTEGER NOT NULL CHECK (ceiling_micro_usd >= 0)	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/inference_cost.rs	22	inline	revision INTEGER NOT NULL CHECK (revision BETWEEN 1 AND 4294967295),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/inference_cost.rs	23	inline	input_micro_usd_per_million INTEGER NOT NULL CHECK (input_micro_usd_per_million >= 0),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/inference_cost.rs	24	inline	output_micro_usd_per_million INTEGER NOT NULL CHECK (output_micro_usd_per_million >= 0),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/inference_cost.rs	30	inline	estimated_micro_usd INTEGER NOT NULL CHECK (estimated_micro_usd >= 0)	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/inference_cost.rs	92	inline	|| rate.account.len() > 256	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/inference_cost.rs	195	inline	ORDER BY revision DESC LIMIT 1",	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/lineage.rs	27	inline	director BLOB NOT NULL CHECK(length(director) = 16),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/lineage.rs	28	inline	policy INTEGER NOT NULL CHECK(policy > 0),	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/lineage.rs	29	inline	review_digest BLOB NOT NULL UNIQUE CHECK(length(review_digest) = 32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/mission.rs	9	MAX_NOTE_BYTES	16 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger/mission.rs	14	inline	revision INTEGER NOT NULL CHECK(revision BETWEEN 1 AND 4294967295),	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/mission.rs	15	inline	body TEXT NOT NULL CHECK(length(CAST(body AS BLOB)) BETWEEN 1 AND 16384),	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/repository.rs	17	inline	director BLOB NOT NULL CHECK (length(director) = 16),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/repository.rs	18	inline	review_digest BLOB NOT NULL CHECK (length(review_digest) = 32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/repository.rs	19	inline	expires_at INTEGER CHECK (expires_at > 0),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/repository.rs	92	inline	path TEXT NOT NULL CHECK (length(CAST(path AS BLOB)) BETWEEN 1 AND 1024),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/repository.rs	94	inline	revision INTEGER NOT NULL CHECK (revision > 0),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/repository.rs	95	inline	digest BLOB NOT NULL CHECK (length(digest) = 32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/repository_artifact.rs	470	inline	std::thread::sleep(remaining + Duration::from_millis(10));	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/repository_assembly.rs	36	inline	director BLOB NOT NULL CHECK(length(director) = 16),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/repository_assembly.rs	38	inline	nonce BLOB NOT NULL CHECK(length(nonce) = 16),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/repository_assembly.rs	39	inline	expires_at INTEGER NOT NULL CHECK(expires_at > 0),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/repository_assembly.rs	40	inline	review BLOB NOT NULL CHECK(length(review) BETWEEN 1 AND 65536),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/repository_assembly.rs	41	inline	plan_digest BLOB NOT NULL CHECK(length(plan_digest) = 32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/repository_assembly.rs	55	inline	directory_identity BLOB NOT NULL CHECK(length(directory_identity) = 16),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/repository_assembly.rs	56	inline	file_identity BLOB NOT NULL CHECK(length(file_identity) = 16),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/repository_assembly.rs	58	inline	phase INTEGER NOT NULL DEFAULT 0 CHECK(phase BETWEEN 0 AND 2),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/repository_assembly.rs	59	inline	receipt_digest BLOB CHECK(length(receipt_digest) = 32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/repository_assembly.rs	62	inline	diagnostic BLOB CHECK(length(diagnostic) BETWEEN 1 AND 4096),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/repository_assembly.rs	85	MAX_REVIEW	65536	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger/repository_assembly.rs	90	inline	digest BLOB NOT NULL CHECK(length(digest)=32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/repository_assembly.rs	91	inline	contents BLOB NOT NULL CHECK(length(contents) BETWEEN 1 AND 65536)	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/repository_assembly.rs	116	inline	stdout_sha256 BLOB NOT NULL CHECK(length(stdout_sha256) = 32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/repository_assembly.rs	117	inline	stdout_len INTEGER NOT NULL CHECK(stdout_len BETWEEN 0 AND 4096),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/repository_assembly.rs	118	inline	exit_code INTEGER CHECK(exit_code BETWEEN 0 AND 255),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/repository_clearance.rs	20	MAX_CELLS	2	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger/repository_clearance.rs	21	MAX_LINES	32	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger/repository_clearance.rs	22	MAX_PURPOSE_BYTES	160	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/ledger/repository_clearance.rs	28	inline	source_digest BLOB NOT NULL CHECK(length(source_digest) = 32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/repository_clearance.rs	30	inline	director BLOB NOT NULL CHECK(length(director) = 16),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/repository_clearance.rs	31	inline	policy INTEGER NOT NULL CHECK(policy > 0),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/repository_clearance.rs	32	inline	first_line INTEGER NOT NULL CHECK(first_line > 0),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/repository_clearance.rs	33	inline	line_count INTEGER NOT NULL CHECK(line_count BETWEEN 1 AND 32),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/repository_clearance.rs	34	inline	purpose TEXT NOT NULL CHECK(length(CAST(purpose AS BLOB)) BETWEEN 1 AND 160),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/repository_clearance.rs	35	inline	expires_at INTEGER NOT NULL CHECK(expires_at > 0),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/repository_clearance.rs	36	inline	review_digest BLOB NOT NULL UNIQUE CHECK(length(review_digest) = 32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/repository_clearance.rs	46	inline	payload_digest BLOB NOT NULL CHECK(length(payload_digest) = 32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/repository_commission.rs	18	CHILD_BUDGET	1	soft-candidate	Consider a reviewed, lower operator-selected value inside an enforced ceiling.
+src/ledger/repository_patch.rs	41	inline	directory_identity BLOB NOT NULL CHECK(length(directory_identity) = 16),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/repository_patch.rs	42	inline	file_identity BLOB NOT NULL CHECK(length(file_identity) = 16),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/repository_patch.rs	43	inline	phase INTEGER NOT NULL DEFAULT 0 CHECK(phase BETWEEN 0 AND 2),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/repository_patch.rs	64	inline	manifest BLOB NOT NULL CHECK(length(manifest)=32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/repository_patch.rs	65	inline	edit_bytes INTEGER NOT NULL CHECK(edit_bytes BETWEEN 1 AND 524288),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/repository_patch.rs	66	inline	file_count INTEGER NOT NULL CHECK(file_count BETWEEN 1 AND 32),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/repository_patch.rs	71	inline	path TEXT NOT NULL CHECK(length(CAST(path AS BLOB)) BETWEEN 1 AND 1024),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/repository_patch.rs	72	inline	revision INTEGER NOT NULL CHECK(revision > 0),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/repository_patch.rs	73	inline	digest BLOB NOT NULL CHECK(length(digest)=32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/repository_patch.rs	74	inline	contents BLOB NOT NULL CHECK(length(contents) <= 2097152),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/repository_patch.rs	80	inline	plan BLOB NOT NULL CHECK(length(plan)=32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/repository_patch.rs	91	inline	plan BLOB NOT NULL CHECK(length(plan)=32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/repository_patch.rs	92	inline	nonce BLOB NOT NULL UNIQUE CHECK(length(nonce)=16),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/repository_patch.rs	94	inline	evidence BLOB CHECK(length(evidence)=32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/repository_patch.rs	753	inline	host.set_read_timeout(Some(Duration::from_secs(2)))?;	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/repository_patch/handoff.rs	23	inline	manifest BLOB NOT NULL CHECK(length(manifest)=32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/repository_patch/handoff.rs	25	inline	source_digest BLOB NOT NULL CHECK(length(source_digest)=32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/repository_patch/handoff.rs	26	inline	review_digest BLOB NOT NULL CHECK(length(review_digest)=32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/research_reference.rs	15	inline	digest BLOB PRIMARY KEY CHECK(length(digest) = 32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/research_reference.rs	16	inline	body BLOB NOT NULL CHECK(length(body) BETWEEN 64 AND {MAX_RESEARCH_REFERENCE_BYTES})	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/research_reference.rs	19	inline	director BLOB NOT NULL CHECK(length(director) = 16),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/research_reference.rs	20	inline	assignment INTEGER NOT NULL CHECK(assignment BETWEEN 1 AND 4294967295),	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/research_reference.rs	24	inline	revision INTEGER NOT NULL CHECK(revision > 0),	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/research_reference.rs	25	inline	expires_at INTEGER NOT NULL CHECK(expires_at > 0),	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/research_reference.rs	27	inline	exact_review BLOB NOT NULL CHECK(length(exact_review) > 0),	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/research_reference.rs	47	inline	review_sha256 BLOB PRIMARY KEY CHECK(length(review_sha256) = 32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/research_reference.rs	65	inline	receipt_sha256 BLOB NOT NULL UNIQUE CHECK(length(receipt_sha256) = 32)	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/research_reference.rs	68	inline	review_sha256 BLOB PRIMARY KEY CHECK(length(review_sha256) = 32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/research_reference.rs	92	inline	receipt_sha256 BLOB NOT NULL UNIQUE CHECK(length(receipt_sha256) = 32)	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/research_reference.rs	95	inline	recipient_assignment INTEGER PRIMARY KEY CHECK(recipient_assignment BETWEEN 1 AND 4294967295),	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/research_reference.rs	97	inline	spec_sha256 BLOB NOT NULL CHECK(length(spec_sha256) = 32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/research_reference.rs	100	inline	revision INTEGER NOT NULL CHECK(revision > 0),	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/research_reference.rs	101	inline	review_sha256 BLOB NOT NULL UNIQUE CHECK(length(review_sha256) = 32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/research_reference.rs	128	inline	receipt_sha256 BLOB NOT NULL UNIQUE CHECK(length(receipt_sha256) = 32)	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/research_reference.rs	131	inline	review_sha256 BLOB PRIMARY KEY CHECK(length(review_sha256) = 32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/research_reference.rs	135	inline	report_sha256 BLOB CHECK(length(report_sha256) = 32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/snapshot.rs	127	MAX_RESTRICTIONS	128	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/ledger/snapshot/volatile.rs	139	inline	Instant::now() + Duration::from_secs(30),	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/snapshot/volatile.rs	172	inline	.capture_volatile_snapshot(director, 100, Instant::now() + Duration::from_secs(30))	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/source_bundle.rs	15	inline	revision INTEGER NOT NULL CHECK(revision > 0),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/source_bundle.rs	16	inline	body TEXT NOT NULL CHECK(length(CAST(body AS BLOB)) BETWEEN 1 AND 4096),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/source_bundle.rs	17	inline	digest BLOB NOT NULL CHECK(length(digest) = 32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/source_bundle.rs	57	inline	revision INTEGER NOT NULL CHECK(revision > 0),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/source_bundle.rs	58	inline	body TEXT NOT NULL CHECK(length(CAST(body AS BLOB)) BETWEEN 1 AND {max}),	split	Retain schema integrity. Where size or usage is also policy, allow setting a smaller reviewed budget.
+src/ledger/source_bundle.rs	59	inline	digest BLOB NOT NULL CHECK(length(digest) = 32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/ledger/source_input.rs	16	inline	revision INTEGER NOT NULL CHECK(revision > 0),	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/source_input.rs	17	inline	body TEXT NOT NULL CHECK(length(CAST(body AS BLOB)) BETWEEN 1 AND 4096),	review	Distinguish storage integrity from a workload cap before making any field configurable.
+src/ledger/source_input.rs	18	inline	digest BLOB NOT NULL CHECK(length(digest) = 32),	hard	Retain schema integrity constraints. Review mixed expressions before changing them.
+src/local_research_model.rs	26	MAX_PROMPT_BYTES	24 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/local_research_model.rs	27	MAX_RESPONSE_BYTES	128 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/local_research_model.rs	28	TOKEN_BUDGET	8192	soft-candidate	Consider a reviewed, lower operator-selected value inside an enforced ceiling.
+src/local_research_model.rs	29	DEFAULT_MODEL_SECONDS	240	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/local_research_model.rs	30	MAX_MODEL_SECONDS	900	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/local_research_model.rs	31	STARTUP_SECONDS	20	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/local_research_model.rs	271	inline	|| model.len() > 160	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/local_research_model.rs	368	inline	let ready = client(Duration::from_secs(2));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/local_research_model.rs	376	inline	!v.is_empty() && v.len() <= 64 && v.bytes().all(|b| b.is_ascii_graphic())	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/local_research_model.rs	384	inline	thread::sleep(Duration::from_millis(100));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/local_research_model.rs	392	inline	&& entry["size"].as_u64().is_some_and(|size| size > 0)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/main.rs	875	inline	[assignment, inference, execution @ ..] if execution.len() <= 1 => {	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/main.rs	1525	inline	.take(32769)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/main.rs	1630	inline	if cmd == "__poc-crash-director" && state.len() <= 2 =>	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/main.rs	1698	inline	if helper == "__helper" && cmd == "vm" && compiler.len() <= 1 =>	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/package_release.rs	29	MAX_METADATA_BYTES	512	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/package_release.rs	30	MAX_KEY_BYTES	1024	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/package_release.rs	31	PUBLIC_KEY_BYTES	32	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/package_release.rs	32	SIGNATURE_BYTES	64	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/package_release.rs	33	MAX_HANDOFF_INVENTORY	64 * 1024	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/package_release.rs	34	MAX_HANDOFF_ARCHIVE_BYTES	1024 * 1024 * 1024	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/package_release.rs	35	MAX_PACKAGE_FILE_BYTES	1024 * 1024 * 1024	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/package_release.rs	1543	TIMEOUT	Duration::from_secs(10)	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/poc.rs	60	BOOT_TIMEOUT	Duration::from_secs(20)	soft-candidate	Consider a reviewed, lower operator-selected value inside an enforced ceiling.
+src/poc.rs	62	IO_TIMEOUT	Duration::from_secs(5)	soft-candidate	Consider a reviewed, lower operator-selected value inside an enforced ceiling.
+src/poc.rs	63	COMPILER_TIMEOUT_SECONDS	60	soft-candidate	Consider a reviewed, lower operator-selected value inside an enforced ceiling.
+src/poc.rs	64	LIVE_QUALIFICATION_SECONDS	90	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	65	VMM_CPU_SECONDS	5	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	66	LARGE_GUEST_CPU_SECONDS	30	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	67	STANDALONE_MACOS_VMM_WALL_SECONDS	5	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	68	MANAGED_NATIVE_WALL_SECONDS	60	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	98	VMM_RSS_CEILING_EXCEEDED	"VMM RSS admission ceiling exceeded"	soft-candidate	Consider a reviewed, lower operator-selected value inside an enforced ceiling.
+src/poc.rs	329	inline	if libc::setrlimit(libc::RLIMIT_CPU, &cpu) != 0 {	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	360	inline	if libc::setrlimit(libc::RLIMIT_CORE, &core) != 0 {	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	589	inline	broker.set_read_timeout(Some(Duration::from_secs(40)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	714	inline	thread::sleep(Duration::from_millis(5));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	725	INVERT_CELL_LIMIT	2	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	1347	inline	broker.set_read_timeout(Some(Duration::from_secs(45)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	1552	inline	broker.set_read_timeout(Some(Duration::from_secs(20)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	1594	inline	broker.set_read_timeout(Some(Duration::from_secs(12)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	1770	inline	broker.set_read_timeout(Some(Duration::from_secs(35)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	1937	inline	broker.set_read_timeout(Some(Duration::from_secs(35)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	2737	inline	let deadline = Instant::now() + Duration::from_secs(12);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	2749	inline	thread::sleep(Duration::from_millis(10));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	2968	inline	thread::sleep(Duration::from_secs(6));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	3804	inline	thread::sleep(Duration::from_millis(5));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	5640	inline	thread::sleep(Duration::from_millis(5));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	5771	inline	broker.set_read_timeout(Some(Duration::from_secs(3)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	5993	inline	let configured_limit = Duration::from_secs(30);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	6023	inline	child.tighten_for_probe(Duration::from_millis(400))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	6031	inline	let mut next_sample = Duration::from_millis(100);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	6092	inline	next_sample = elapsed + Duration::from_millis(100);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	6094	inline	thread::sleep(Duration::from_millis(5));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	6157	CHECKPOINT_BYTES	b"synthetic sealed source"	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	6177	inline	broker.set_read_timeout(Some(Duration::from_secs(2)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	6178	inline	guest.set_read_timeout(Some(Duration::from_secs(2)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	6296	inline	broker.set_read_timeout(Some(Duration::from_secs(2)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	6297	inline	guest.set_read_timeout(Some(Duration::from_secs(2)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	6455	inline	broker.set_read_timeout(Some(Duration::from_secs(1)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc.rs	6554	inline	assert!(started.elapsed() < Duration::from_secs(6));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress.rs	66	IO_LIMIT	Duration::from_secs(3)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress.rs	89	inline	if bytes.len() > 1024 {	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress.rs	134	inline	if record.len() > 4096 || !record.starts_with(&[22, 3]) {	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress.rs	223	inline	std::thread::sleep(remaining.min(Duration::from_millis(1)));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress.rs	529	inline	broker.set_read_timeout(Some(Duration::from_secs(18)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress.rs	535	inline	let deadline = Instant::now() + Duration::from_secs(18);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress.rs	621	inline	managed_authority(ledger, execution, Instant::now() + Duration::from_secs(20));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress.rs	921	inline	std::thread::sleep(Duration::from_millis(20));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/attended.rs	49	WINDOW_SECONDS	CLAUDE_ATTENDED_SECONDS - 8	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/attended.rs	861	inline	task_deadline.set(Some(Instant::now() + Duration::from_secs(40)));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/attended.rs	995	inline	let mut socket = TcpStream::connect_timeout(&peer, Duration::from_secs(3))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/attended.rs	997	inline	socket.set_write_timeout(Some(Duration::from_secs(3)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/attended.rs	1039	inline	thread::sleep(Duration::from_millis(30));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/attended.rs	1208	inline	let _preconnect = TcpStream::connect_timeout(&endpoint, Duration::from_secs(2))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/attended.rs	1209	inline	let mut browser = TcpStream::connect_timeout(&endpoint, Duration::from_secs(2))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/attended.rs	1210	inline	browser.set_read_timeout(Some(Duration::from_secs(4)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/attended.rs	1211	inline	browser.set_write_timeout(Some(Duration::from_secs(2)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/attended.rs	1229	inline	let deadline = Instant::now() + Duration::from_secs(45);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/attended.rs	1305	inline	let deadline = Instant::now() + Duration::from_secs(3);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/attended.rs	1315	inline	std::thread::sleep(Duration::from_millis(20));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/attended.rs	1497	inline	guest.set_read_timeout(Some(Duration::from_secs(2)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/destinations.rs	122	inline	if url.len() > 4096	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/poc/claude_egress/direct_terminal.rs	30	inline	let deadline = Instant::now() + Duration::from_secs(6);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/direct_terminal.rs	75	inline	thread::sleep(Duration::from_millis(5));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/joined_terminal.rs	51	inline	const WAIT: Duration = Duration::from_secs(2);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/joined_terminal.rs	140	inline	Instant::now() + Duration::from_secs(5),	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/launch_attempt.rs	22	MAX_WINDOW_SECONDS	300	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/launch_attempt.rs	681	inline	let now = earlier + Duration::from_secs(1);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/launch_attempt.rs	682	inline	for invalid_time in [earlier, now + Duration::from_secs(15)] {	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/login_help.rs	21	WINDOW	Duration::from_secs(20)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/post_login.rs	85	inline	Instant::now() + Duration::from_secs(6),	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/post_login.rs	186	inline	let deadline = Instant::now() + Duration::from_millis(60);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/post_login.rs	203	inline	std::thread::sleep(Duration::from_millis(5));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/post_login_policy.rs	19	MAX_POLICY_BYTES	4096	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/post_login_policy.rs	20	HEADER_BYTES	1 + 32 + 8	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/post_login_policy.rs	21	RECEIPT_BYTES	HEADER_BYTES + 64	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/post_login_policy.rs	23	POLICY_PROOF_TTL	Duration::from_secs(15)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/post_login_policy.rs	341	inline	.checked_sub(Duration::from_millis(1))	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/post_login_policy.rs	367	inline	authority.sign_refresh(future.challenge()?, REMOTE, now + Duration::from_secs(1))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/relay.rs	17	inline	const TICK: Duration = Duration::from_millis(5);	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/poc/claude_egress/relay.rs	246	inline	let timeout = Duration::from_secs(2);	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/poc/claude_egress/terminal.rs	25	WINDOW	Duration::from_secs(8)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/terminal.rs	110	inline	thread::sleep(Duration::from_millis(10));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/claude_egress/tls_fixture.rs	24	WINDOW	Duration::from_secs(18)	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/poc/claude_egress/tls_fixture.rs	25	HEADER_CAP	16 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/poc/claude_egress/tls_fixture.rs	26	BODY_CAP	128 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/poc/claude_egress/tls_fixture.rs	124	inline	thread::sleep(Duration::from_millis(1));	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/poc/managed_contractor/wire.rs	64	inline	stream.set_read_timeout(Some(Duration::from_secs(25)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/managed_contractor/wire.rs	145	inline	guest.set_read_timeout(Some(Duration::from_secs(2)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/managed_contractor/wire.rs	199	inline	guest.set_read_timeout(Some(Duration::from_secs(2)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/managed_inference.rs	270	inline	let deadline = Instant::now() + Duration::from_secs(90);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/managed_inference.rs	884	inline	broker.set_read_timeout(Some(Duration::from_secs(2)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/managed_inference.rs	885	inline	guest.set_read_timeout(Some(Duration::from_secs(2)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/measurements.rs	19	ECHO_BATCH_LIMIT	Duration::from_secs(1)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/measurements.rs	323	MAX_ROLLUP_BYTES	4096	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/repository_assembly.rs	37	TERMINAL_TIMEOUT	Duration::from_secs(45)	soft-candidate	Consider a reviewed, lower operator-selected value inside an enforced ceiling.
+src/poc/resource_watchdog.rs	15	POLL_INTERVAL	Duration::from_millis(50)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/resource_watchdog.rs	411	inline	let mut child = WatchedChild::start(&mut process, Some(Duration::from_secs(30)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/resource_watchdog.rs	412	inline	assert!(child.require_probe_limit(Duration::from_secs(5)).is_err());	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/resource_watchdog.rs	413	inline	child.require_probe_limit(Duration::from_secs(30))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/resource_watchdog.rs	415	inline	guest.set_read_timeout(Some(Duration::from_secs(2)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/resource_watchdog.rs	423	inline	assert!(child.require_probe_limit(Duration::from_secs(30)).is_err());	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/resource_watchdog.rs	425	inline	let deadline = Instant::now() + Duration::from_secs(2);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/resource_watchdog.rs	428	inline	thread::sleep(Duration::from_millis(5));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/resource_watchdog.rs	451	inline	guest.set_read_timeout(Some(Duration::from_secs(2)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/resource_watchdog.rs	493	inline	let deadline = Instant::now() + Duration::from_secs(2);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/resource_watchdog.rs	496	inline	thread::sleep(Duration::from_millis(5));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/resource_watchdog.rs	513	inline	guest.set_read_timeout(Some(Duration::from_secs(2)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/resource_watchdog.rs	535	inline	guest.set_read_timeout(Some(Duration::from_secs(2)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/resource_watchdog.rs	537	inline	let deadline = Instant::now() + Duration::from_secs(2);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/resource_watchdog.rs	540	inline	thread::sleep(Duration::from_millis(5));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/resource_watchdog.rs	562	inline	let mut healthy = WatchedChild::start(&mut healthy, Some(Duration::from_secs(10)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/resource_watchdog.rs	565	inline	let mut unhealthy = WatchedChild::start(&mut unhealthy, Some(Duration::from_secs(10)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/resource_watchdog.rs	567	inline	guest.set_read_timeout(Some(Duration::from_secs(2)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/resource_watchdog.rs	594	inline	let mut child = WatchedChild::start(&mut process, Some(Duration::from_secs(10)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/resource_watchdog.rs	596	inline	let deadline = Instant::now() + Duration::from_secs(2);	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/resource_watchdog.rs	599	inline	thread::sleep(Duration::from_millis(5));	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/resource_watchdog.rs	614	inline	Some(Duration::from_secs(10)),	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/poc/resource_watchdog.rs	624	inline	guest.set_read_timeout(Some(Duration::from_secs(2)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/protocol.rs	56	SIBLING_CANARY_BYTES	32	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/protocol.rs	113	CLAUDE_BROWSER_URL_LIMIT	4096	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/protocol.rs	115	CLAUDE_ATTENDED_SECONDS	312	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/protocol.rs	121	CLAUDE_POST_LOGIN_NONCE_BYTES	32	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/protocol.rs	123	CLAUDE_LOGIN_HELP_LIMIT	crate::agent::MAX_ARTIFACT_BYTES	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/protocol.rs	131	CLAUDE_RELAY_FRAME_LIMIT	4096	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/protocol.rs	132	CLAUDE_RELAY_TOTAL_LIMIT	512 * 1024	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/protocol.rs	133	CLAUDE_RELAY_STEP_LIMIT	4096	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/protocol.rs	209	CONTRACTOR_STREAM_BYTES	128 * 1024	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/protocol.rs	250	MAX_ASSEMBLY_INPUTS	3	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/protocol.rs	251	PRESSURE_HOLD_MIB	48	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/protocol.rs	252	PRESSURE_MAX_MIB	192	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/protocol.rs	302	inline	if query.len() > 128 || query.trim().is_empty() || query.chars().any(char::is_control) {	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/public_docs.rs	7	SECTION_BYTES	3600	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/public_docs.rs	65	inline	.filter(|word| word.len() > 2)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/public_docs.rs	66	inline	.take(10)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/public_docs.rs	95	inline	for (_, kind, id, title) in results.into_iter().filter(|&(score, ..)| score > 0).take(8) {	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/public_docs.rs	134	inline	.take(12)	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/repository_assembly.rs	30	MAX_FILES	8	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/repository_assembly.rs	31	MAX_FILE_BYTES	crate::repository_capsule::MAX_REPOSITORY_OUTPUT_BYTES	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/repository_assembly.rs	32	MAX_SOURCE_BYTES	MAX_FILES * MAX_FILE_BYTES	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/repository_assembly/cargo.rs	11	MAX_CARGO_LOCK_BYTES	64 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/repository_capsule.rs	15	OUTPUT_BUDGET_VERSION	2	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/repository_capsule.rs	19	MAX_PATCH_INPUTS	32	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/repository_capsule.rs	20	MAX_MODEL_PAGE_BYTES	8 * 1024	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/repository_capsule.rs	21	MAX_MODEL_DISCLOSURE_BYTES	256 * 1024	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/repository_capsule.rs	22	LEGACY_OUTPUT_BYTES	4 * 1024	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/repository_capsule.rs	23	DEFAULT_OUTPUT_BYTES	16 * 1024	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/repository_capsule.rs	26	MAX_REPOSITORY_OUTPUT_BYTES	48 * 1024	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/repository_capsule.rs	27	MAX_PATH_BYTES	1024	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/repository_capsule.rs	28	MAX_COMPONENT_BYTES	255	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/repository_capsule.rs	29	MAX_BRIEF_BYTES	4096	split	Make the workload budget configurable. Retain a separately enforced protocol or storage ceiling.
+src/repository_capsule.rs	306	MAX_ENCODED_BYTES	4 + 1 + 4 + 2 + MAX_PATH_BYTES + 4 + 32 + 8 // optional output ceiling, initial budget, and model disclosure + 1 + MAX_PATCH_INPUTS * (2 + MAX_PATH_BYTES + 1 + u8::MAX as usize + 4 + 32) + 1 + MAX_PATCH_INPUTS * (2 + MAX	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/repository_clearance_receipt.rs	8	MAX_PAYLOAD_BYTES	1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/repository_clearance_receipt.rs	112	inline	stream.set_read_timeout(Some(Duration::from_secs(1)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/repository_clearance_receipt.rs	113	inline	stream.set_write_timeout(Some(Duration::from_secs(1)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/repository_clearance_receipt.rs	164	inline	host.set_read_timeout(Some(Duration::from_secs(1)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/repository_clearance_receipt.rs	165	inline	guest.set_read_timeout(Some(Duration::from_secs(1)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/repository_native.rs	762	IO_CHUNK_BYTES	64 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/repository_native.rs	868	inline	stream.set_read_timeout(Some(Duration::from_secs(2)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/repository_native.rs	869	inline	stream.set_write_timeout(Some(Duration::from_secs(2)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/repository_oracle.rs	21	MAX_ORACLE_CASES	8	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/repository_oracle.rs	22	MAX_ORACLE_ARGUMENTS	8	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/repository_oracle.rs	23	MAX_ORACLE_ARGUMENT_BYTES	256	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/repository_oracle.rs	24	MAX_ORACLE_STDIN_BYTES	4096	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/repository_oracle.rs	25	MAX_ORACLE_STDOUT_BYTES	4096	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/repository_oracle.rs	28	MAX_ORACLE_PLAN_BYTES	32 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/repository_oracle.rs	29	PLAN_HEADER_BYTES	4	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/repository_oracle.rs	30	CASE_HEADER_BYTES	1 + 2 + 2 + 32 + 1 + 1	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/repository_patch.rs	14	MAX_PATCH_PATHS	64	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/repository_patch.rs	15	MAX_PATCH_HUNKS	256	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/repository_patch.rs	16	MAX_PATCH_EDIT_BYTES	512 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/research_observation.rs	9	MAX_ARGUMENTS	8	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/research_observation.rs	10	MAX_ARGUMENT_BYTES	256	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/research_observation.rs	11	MAX_STDIN_BYTES	8193	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/research_observation.rs	12	MAX_OUTPUT_BYTES	4096	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/research_observation.rs	13	MAX_WALL_SECONDS	2	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/research_observation.rs	14	ANALYSIS_WALL_SECONDS	10	hard	Reviewed deadline for one fixed read-only Research analysis command.
+src/research_observation.rs	15	ANALYSIS_OUTPUT_BYTES	16 * 1024	hard	Per-stream bound on static analysis frames. Ordinary execution keeps its separate limit.
+src/research_observation.rs	157	inline	host.set_read_timeout(Some(Duration::from_secs(1)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/research_observation.rs	158	inline	guest.set_read_timeout(Some(Duration::from_secs(1)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/research_packages.rs	12	MAX_PACKAGES	128	hard	Maximum number of separately pinned archives the Research broker will stage.
+src/research_packages.rs	13	MAX_PACKAGE_BYTES	32 * 1024 * 1024	hard	Maximum archive allocation before reading from the broker or public registry.
+src/research_packages.rs	14	MAX_TOTAL_BYTES	96 * 1024 * 1024	hard	Sum of reviewed package ingress bytes across one disposable guest.
+src/research_packages.rs	15	INSTALL_OVERLAY_MIB	512	hard	Reviewed guest-only memory-backed writable overlay cap for provisioning.
+src/research_packages.rs	16	MAX_INSTALL_SECONDS	40	hard	Reviewed offline guest APT time cap, separate from reference execution time.
+src/research_reference.rs	24	MAX_REFERENCE_TTL_SECONDS	24 * 60 * 60	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/research_reference.rs	25	MAX_REFERENCE_REVIEW_BYTES	8192	soft-candidate	Consider a reviewed, lower operator-selected value inside an enforced ceiling.
+src/research_reference.rs	26	MAX_OBSERVATION_PLAN_BYTES	96 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/research_reference.rs	27	ELF_HEADER_BYTES	research_staging::MIN_REFERENCE_BYTES	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/research_reference/clearance.rs	52	MAX_REPAIR_SOURCE	10 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/research_reference/spec.rs	9	MAX_BRIEF_BYTES	2048	split	Make the workload budget configurable. Retain a separately enforced protocol or storage ceiling.
+src/research_reference/spec.rs	77	inline	Ok(_) if trial.stdin().len() > 512 => serde_json::json!({"kind":"large UTF-8 input, preview omitted", "bytes": trial.stdin().len()}),	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/research_reference/verification.rs	116	inline	if preview.len() > 2 * MAX_OBSERVATION_PLAN_BYTES {	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/research_staging.rs	10	MIN_REFERENCE_BYTES	64	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/research_staging.rs	11	MAX_REFERENCE_BYTES	8 * 1024 * 1024	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/research_staging.rs	121	inline	host.set_read_timeout(Some(Duration::from_secs(1)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/research_staging.rs	122	inline	guest.set_read_timeout(Some(Duration::from_secs(1)))?;	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/responses.rs	37	MAX_EVENT_BYTES	32 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/responses.rs	38	MAX_STREAM_BYTES	128 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/responses.rs	39	MAX_ERROR_BODY_BYTES	8 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/responses.rs	40	MAX_OUTPUT_TOKENS	MIN_MODEL_TOKEN_ALLOWANCE	split	Allow a reviewed workload budget below an enforced provider or backend ceiling.
+src/responses.rs	43	MAX_SUBSCRIPTION_REQUEST_BYTES	16 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/responses.rs	45	LIVE_REQUEST_TIMEOUT	Duration::from_secs(25)	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/responses.rs	75	inline	&& model.len() <= 128	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/responses.rs	273	inline	|| requests < 2	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/responses.rs	893	inline	.timeout_global(Some(Duration::from_secs(3)))	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/responses.rs	981	inline	|| credential.token.len() > 16 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/responses.rs	1768	inline	.filter(|id| !id.is_empty() && id.len() <= 128)	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/responses.rs	2432	inline	let deadline = Instant::now() + Duration::from_secs(5);	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/responses.rs	2437	inline	stream.set_read_timeout(Some(Duration::from_secs(3)))?;	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/responses.rs	2438	inline	stream.set_write_timeout(Some(Duration::from_secs(3)))?;	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/responses.rs	2444	inline	thread::sleep(Duration::from_millis(5));	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/responses.rs	2455	inline	if reader.by_ref().take(1025).read_line(&mut line)? == 0	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/responses.rs	2462	inline	let read = reader.by_ref().take(1025).read_line(&mut line)?;	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/responses.rs	3432	inline	broker.set_read_timeout(Some(Duration::from_secs(2)))?;	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/responses.rs	3433	inline	guest.set_read_timeout(Some(Duration::from_secs(2)))?;	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/responses/repository.rs	31	MODEL_INPUT_FILE_BYTES	16 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/responses/repository.rs	32	MODEL_INPUT_BUNDLE_BYTES	32 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/responses/repository.rs	57	MAX_LINE_BYTES	512 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/responses/repository.rs	58	MAX_EVENT_BYTES	512 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/responses/repository.rs	59	MAX_STREAM_BYTES	2 * 1024 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/responses/repository.rs	1349	inline	host.set_read_timeout(Some(Duration::from_secs(2)))?;	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/responses/repository.rs	1533	inline	host.set_read_timeout(Some(Duration::from_secs(2)))?;	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/responses/repository.rs	2023	inline	std::thread::sleep(std::time::Duration::from_millis(2_250));	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/scratch.rs	25	MAX_MARKER_BYTES	512	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/scratch.rs	26	PROGRAM_CAPACITY	"Program worker capacity exhausted"	review	Identify the trust boundary and whether the value is behavior, quota, or representation before converting it.
+src/scratch.rs	27	PROGRAM_MEMORY_CAPACITY	"Program guest memory capacity exhausted"	soft-candidate	Consider a reviewed, lower operator-selected value inside an enforced ceiling.
+src/signin.rs	54	MAX_HEADERS	8192	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/signin.rs	119	inline	deadline: Instant::now() + Duration::from_secs(30),	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/signin.rs	158	inline	thread::sleep(Duration::from_millis(5))	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/signin.rs	164	inline	stream.set_read_timeout(Some(Duration::from_secs(2)))?;	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/signin.rs	165	inline	stream.set_write_timeout(Some(Duration::from_secs(2)))?;	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/signin.rs	196	inline	.filter(|value| !value.is_empty() && value.len() <= 2048)	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/signin.rs	223	inline	let deadline = Instant::now() + Duration::from_secs(2);	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/signin.rs	271	inline	.timeout_global(Some(Duration::from_secs(3)))	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/signin.rs	510	inline	Duration::from_secs(5),	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/signin/credentials.rs	21	MAX_RECORD	64 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/signin/credentials.rs	42	inline	|| self.subject.len() > 512	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/signin/credentials.rs	45	inline	|| self.client.len() > 512	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/signin/credentials/linux.rs	30	FIXTURE_TIMEOUT	Duration::from_secs(5)	fixture	Test, qualification, or CI envelope. Do not expose it as an operational policy knob.
+src/signin/credentials/linux.rs	152	inline	if matches.len() > 1 {	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/signin/credentials/linux.rs	424	inline	thread::sleep(Duration::from_millis(20));	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/signin/enrollment.rs	152	inline	|| name.len() > 48	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/signin/enrollment.rs	256	inline	attempt.deadline = std::time::Instant::now() + Duration::from_secs(300);	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/signin/models.rs	19	MAX_CATALOG_BYTES	2 * 1024 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/signin/models.rs	20	MAX_MODELS	512	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/signin/models.rs	21	MAX_DISPLAY_NAME_BYTES	256	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/signin/oidc.rs	20	MAX_JSON	64 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/signin/oidc.rs	21	MAX_TOKEN	16 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/signin/oidc.rs	51	inline	!id.is_empty() && id.len() <= 128 && id.bytes().all(|byte| byte.is_ascii_graphic())	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/signin/oidc.rs	158	inline	https_agent_with_timeout(roots, Duration::from_secs(5))	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/signin/oidc.rs	199	inline	|| keys.keys.len() > 32	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/signin/session.rs	14	REFRESH_WINDOW	60	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/signin/tls_fixture.rs	18	TIMEOUT	Duration::from_secs(5)	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/signin/tls_fixture.rs	302	inline	thread::sleep(Duration::from_millis(5));	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/signin/token.rs	12	MAX_REPLY	64 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/signin/token.rs	13	MAX_CREDENTIAL	16 * 1024	hard	Keep bounds on untrusted I/O, runtime admission or custody. Requalify changes to this ceiling.
+src/source_bundle.rs	7	MAX_BUNDLE_FILES	4	split	Make the workload budget configurable. Retain a separately enforced protocol or storage ceiling.
+src/source_bundle.rs	8	MAX_CHECKOUT_FILES	32	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/source_bundle.rs	9	MAX_REPOSITORY_SOURCE_BYTES	2 * 1024 * 1024	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/source_bundle.rs	10	MAX_CHECKOUT_STAGED_BYTES	8 * 1024 * 1024	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/source_bundle.rs	11	MAX_NAME_BYTES	64	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/source_bundle.rs	12	MAX_SOURCE_SEARCH_LITERAL	128	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/source_bundle.rs	13	MAX_SOURCE_SEARCH_MATCHES	16	hard	Parser, transport, import or canonicalization ceiling. Keep the boundary independent of workload settings.
+src/source_bundle.rs	42	MAX_BUNDLE_BYTES	8192	split	Make the workload budget configurable. Retain a separately enforced protocol or storage ceiling.

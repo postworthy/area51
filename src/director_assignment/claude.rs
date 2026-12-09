@@ -13,6 +13,8 @@ use std::{
 
 use area51::{
     claude_assignment::{ClaudeAssignment, MAX_CLAUDE_ASSIGNMENT_OUTPUT_BYTES},
+    contractor_elf_fixture,
+    contractor_tool_result::ProbeKind,
     protocol,
 };
 use serde::Serialize;
@@ -24,7 +26,8 @@ use crate::{
     claude_account_volume::VolumeLease,
     conformance::{self, VerifiedNativeInstallation},
     contractor_import, krun,
-    ledger::{Ledger, ReviewedAssignment, ReviewedSource, Scope},
+    ledger::{Ledger, ReviewedAssignment, ReviewedSource, Scope, claude_tool::ClaudeToolReview},
+    oci_catalog::LaunchGate,
     package_release::{ReleasePurpose, digest_hex},
     poc::{self, ApprovedClaudeLaunch},
 };
@@ -142,6 +145,7 @@ struct Prepared {
     task: ClaudeAssignment,
     profile: ProfileIdentity,
     exact: Vec<u8>,
+    checksum: Option<ClaudeToolReview>,
 }
 
 impl Prepared {
@@ -184,7 +188,99 @@ impl Prepared {
             task,
             profile,
             exact,
+            checksum: None,
         })
+    }
+
+    fn select_checksum(
+        mut self,
+        ledger: &Ledger,
+        director: [u8; 16],
+        catalog: Option<[u8; 32]>,
+    ) -> Result<Self> {
+        let Some(catalog) = catalog else {
+            return Ok(self);
+        };
+        if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+            return Err("retained Claude tool qualification is available only on the approved Apple-silicon work host".into());
+        }
+        if self.task.source() != area51::claude_live_smoke::SOURCE {
+            return Err(
+                "retained tool qualification requires the exact public synthetic source fixture"
+                    .into(),
+            );
+        }
+        let prompt = self.task.retained_checksum_prompt()?;
+        let scope = Scope {
+            program: self.approved.scope.program.as_str(),
+            cell: self.approved.scope.cell.as_str(),
+        };
+        let (_, image_expiry) = ledger.resolve_oci(LaunchGate {
+            director,
+            scope,
+            hash: catalog,
+            expires_at: 0,
+        })?;
+        let expires_at = image_expiry.min(self.approved.expires_at.unwrap_or(i64::MAX));
+        let probe = ProbeKind::from_brief(self.task.brief());
+        let input_sha256 = probe.input_sha256();
+        let (schema, projection, receipt) = match probe {
+            ProbeKind::Checksum => (
+                "area51-claude-retained-checksum-recipient-v1",
+                digest_hex(&input_sha256),
+                protocol::contractor_environment_receipt(&input_sha256),
+            ),
+            ProbeKind::ElfHeader => (
+                "area51-claude-retained-elf-recipient-v1",
+                contractor_elf_fixture::EXPECTED.to_owned(),
+                contractor_elf_fixture::EXPECTED.to_owned(),
+            ),
+        };
+        let projection_sha256 = Sha256::digest(projection.as_bytes()).into();
+        let mut body: serde_json::Value = serde_json::from_slice(&self.exact)?;
+        body["schema"] = json!(schema);
+        body["expires_utc_unix_seconds"] = json!(expires_at);
+        body["request"]["exact_model_visible_prompt"] = json!(prompt);
+        body["request"]["max_turns"] = json!(2);
+        body["request"]["max_task_seconds"] = json!(protocol::CLAUDE_ATTENDED_CHECKSUM_SECONDS);
+        body["request"]["tools"] = json!(["mcp__area51__request_environment_tool"]);
+        body["recipient"]["task_free_refresh"] = json!({
+            "authority": protocol::CLAUDE_ATTENDED_REFRESH_AUTHORITY,
+            "phase": "employer policy diagnostic before any task data",
+            "max_connections": 1,
+            "coding_connections_allowed": false,
+            "tls_paths_visible_to_broker": false,
+        });
+        body["tool_result"] = json!({
+            "catalog_review_sha256": digest_hex(&catalog),
+            "tool_key": probe.tool().key(),
+            "input_revision": 1,
+            "input_sha256": digest_hex(&input_sha256),
+            "projection": projection,
+            "model_visible_receipt": receipt,
+            "max_projection_bytes": probe.limit(),
+            "max_releases": 1,
+            "in_run_director_grant_required": true,
+            "provider_wire_is_opaque": true,
+        });
+        self.exact = serde_json::to_vec_pretty(&body)?;
+        self.exact.push(b'\n');
+        if self.exact.len() > MAX_REVIEW_BYTES {
+            return Err("retained Claude result review exceeds its limit".into());
+        }
+        self.checksum = Some(ClaudeToolReview {
+            director,
+            assignment: self.task.assignment(),
+            recipient: self.digest(),
+            catalog,
+            tool: probe.tool(),
+            input_revision: 1,
+            input_sha256,
+            projection_sha256,
+            max_bytes: probe.limit().try_into()?,
+            expires_at,
+        });
+        Ok(self)
     }
 
     fn digest(&self) -> [u8; 32] {
@@ -289,29 +385,43 @@ pub(crate) fn preview(
     state: &Path,
     assignment: &OsStr,
     org: &str,
+    catalog: Option<[u8; 32]>,
     output: &mut impl Write,
 ) -> Result<()> {
     let assignment = assignment_id(assignment)?;
     let installation = conformance::installed_native()?;
     with_verified_state(state, false, |state, director| {
         let ledger = Ledger::open_read_only(state)?;
-        let prepared = Prepared::new(state, director, &ledger, assignment, org, &installation)?;
+        let prepared = Prepared::new(state, director, &ledger, assignment, org, &installation)?
+            .select_checksum(&ledger, director, catalog)?;
         contractor_import::installed_claude(&installation)?;
         output.write_all(&prepared.exact)?;
         Ok(())
     })
 }
 
-pub(crate) fn approve(state: &Path, assignment: &OsStr, org: &str, reviewed: &Path) -> Result<()> {
+pub(crate) fn approve(
+    state: &Path,
+    assignment: &OsStr,
+    org: &str,
+    catalog: Option<[u8; 32]>,
+    reviewed: &Path,
+) -> Result<()> {
     let assignment = assignment_id(assignment)?;
     let installation = conformance::installed_native()?;
     let reviewed = read_file(reviewed, MAX_REVIEW_BYTES)?;
     with_verified_state(state, true, |state, director| {
         let ledger = Ledger::open_for_launch(state)?;
-        let prepared = Prepared::new(state, director, &ledger, assignment, org, &installation)?;
+        let prepared = Prepared::new(state, director, &ledger, assignment, org, &installation)?
+            .select_checksum(&ledger, director, catalog)?;
         verify_reviewed_bytes(&prepared.exact, &reviewed)?;
         contractor_import::installed_claude(&installation)?;
-        ledger.approve_director_contractor(assignment, &prepared.digest())?;
+        if let Some(tool) = prepared.checksum {
+            ledger.approve_contractor_oci(assignment, &tool.recipient, tool.catalog, director)?;
+            ledger.approve_claude_tool_release(tool)?;
+        } else {
+            ledger.approve_director_contractor(assignment, &prepared.digest())?;
+        }
         println!("Approved exact retained Claude recipient for Assignment {assignment}.");
         Ok(())
     })
@@ -330,6 +440,7 @@ pub(crate) fn run(
     state: &Path,
     assignment: &OsStr,
     org: &str,
+    catalog: Option<[u8; 32]>,
     expected_review: &str,
 ) -> Result<()> {
     let assignment = assignment_id(assignment)?;
@@ -337,10 +448,15 @@ pub(crate) fn run(
     let (state, director, prepared, mut ledger, source, claim, volume) =
         with_verified_state(state, false, |state, director| {
             let ledger = Ledger::open_for_launch(state)?;
-            let prepared = Prepared::new(state, director, &ledger, assignment, org, &installation)?;
+            let prepared = Prepared::new(state, director, &ledger, assignment, org, &installation)?
+                .select_checksum(&ledger, director, catalog)?;
             let review = prepared.digest();
             verify_expected_digest(&review, expected_review)?;
             ledger.require_director_contractor(assignment, &review)?;
+            if let Some(tool) = prepared.checksum {
+                ledger.require_claude_tool_release(tool)?;
+                ledger.require_contractor_oci(assignment, &review, tool.catalog)?;
+            }
             let source = contractor_import::installed_claude(&installation)?;
             // A failed or interrupted launch still consumes this recipient
             // approval. No profile lease or VM exists before durable claim.
@@ -381,6 +497,7 @@ pub(crate) fn run(
         org,
         claim,
         volume,
+        checksum: prepared.checksum,
     })?;
     with_verified_state(&state, false, |state, current| {
         if current != director {
@@ -418,6 +535,15 @@ pub(crate) fn run(
         writeln!(output)?;
         Ok(())
     })
+}
+
+pub(crate) fn revoke_tool_result(state: &Path, assignment: &OsStr) -> Result<()> {
+    let assignment = assignment_id(assignment)?;
+    with_verified_state(state, true, |state, director| {
+        Ledger::open_for_launch(state)?.revoke_claude_tool_release(director, assignment)
+    })?;
+    println!("Revoked retained Claude tool result approval for Assignment {assignment}.");
+    Ok(())
 }
 
 #[cfg(test)]

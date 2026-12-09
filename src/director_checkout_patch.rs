@@ -2,7 +2,9 @@
 
 use std::io;
 
-use area51::{agent::MAX_ARTIFACT_BYTES, repository_capsule::RepositoryOutput};
+#[cfg(test)]
+use area51::agent::MAX_ARTIFACT_BYTES;
+use area51::repository_capsule::RepositoryOutput;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
@@ -32,7 +34,7 @@ pub(crate) fn preview(
     replacement: &[u8],
     expected_replacement_sha256: &[u8; 32],
 ) -> io::Result<Vec<u8>> {
-    if replacement.len() > MAX_ARTIFACT_BYTES {
+    if !(1..=output.max_bytes()).contains(&replacement.len()) {
         return Err(invalid("checkout replacement exceeds its byte limit"));
     }
     let new_contents = std::str::from_utf8(replacement)
@@ -47,7 +49,7 @@ pub(crate) fn preview(
     }
 
     let path = output.path().as_str();
-    let base = checkout.read(path, MAX_ARTIFACT_BYTES)?;
+    let base = checkout.read(path, area51::source_bundle::MAX_REPOSITORY_SOURCE_BYTES)?;
     let base_sha256: [u8; 32] = Sha256::digest(&base).into();
     if &base_sha256 != output.base_sha256() {
         return Err(invalid(

@@ -142,8 +142,15 @@ pub(super) fn attended_login(broker: &mut (impl Read + Write + AsRawFd)) -> io::
         awaiting_result = true;
         let browser_mode = match p::read::<1>(&mut broker)? {
             [mode @ 0..=7] => mode,
-            [p::CLAUDE_ATTENDED_RETAINED_ASSIGNMENT_MODE] => {
+            [
+                mode @ (p::CLAUDE_ATTENDED_RETAINED_ASSIGNMENT_MODE
+                | p::CLAUDE_ATTENDED_RETAINED_CHECKSUM_MODE),
+            ] => {
+                let checksum = mode == p::CLAUDE_ATTENDED_RETAINED_CHECKSUM_MODE;
                 failure = 13;
+                if checksum {
+                    super::oci_backing::mount_retained_oci_base()?;
+                }
                 let mut volume = super::claude_volume::ProfileVolume::mount()?;
                 volume.bind_config()?;
                 let baseline = volume.snapshot_baseline()?;
@@ -153,6 +160,7 @@ pub(super) fn attended_login(broker: &mut (impl Read + Write + AsRawFd)) -> io::
                     org,
                     volume,
                     baseline,
+                    checksum,
                     &mut failure,
                 );
             }
@@ -301,6 +309,7 @@ pub(super) fn attended_login(broker: &mut (impl Read + Write + AsRawFd)) -> io::
                                     deadline,
                                     &mut bytes,
                                     &terminal_closed,
+                                    |_| Ok(()),
                                 )?;
                                 failure = 2;
                             }
@@ -407,6 +416,7 @@ fn retained_assignment(
     org: &str,
     volume: super::claude_volume::ProfileVolume,
     baseline: Option<Vec<u8>>,
+    checksum: bool,
     failure: &mut u8,
 ) -> io::Result<()> {
     let result = (|| -> io::Result<Vec<u8>> {
@@ -426,7 +436,7 @@ fn retained_assignment(
         p::expect(broker, p::CLAUDE_ATTENDED_RUN_ASSIGNMENT)?;
         let request = p::read_bounded_bytes(broker)?;
         let assignment = ClaudeAssignment::decode(&request)?;
-        run_exact_assignment(broker, deadline, &assignment)
+        run_exact_assignment(broker, deadline, &assignment, checksum)
     })();
 
     // Do this even when policy, decoding or model output was rejected. No
@@ -462,20 +472,42 @@ fn run_exact_assignment(
     broker: &mut (impl Read + Write),
     login_deadline: Instant,
     assignment: &ClaudeAssignment,
+    checksum: bool,
 ) -> io::Result<Vec<u8>> {
-    let deadline = login_deadline.min(Instant::now() + Duration::from_secs(40));
+    use super::claude_read_scope::environment;
+    let seconds = if checksum {
+        p::CLAUDE_ATTENDED_CHECKSUM_SECONDS
+    } else {
+        40
+    };
+    let deadline = login_deadline.min(Instant::now() + Duration::from_secs(seconds));
+    let prompt = if checksum {
+        assignment.retained_checksum_prompt()?
+    } else {
+        assignment.prompt()
+    };
     let scratch = AssignmentScratch::stage(assignment.filename(), assignment.source().as_bytes())?;
-    let prompt = assignment.prompt();
     broker.write_all(&[p::CLAUDE_ATTENDED_ASSIGNMENT_ACK])?;
     broker.write_all(&assignment.digest())?;
     let mut command = super::claude_preflight::command();
     command
         .current_dir(AssignmentScratch::DIRECTORY)
         .env("ENABLE_CLAUDEAI_MCP_SERVERS", "false")
-        .args(coding::CODING_FLAGS)
-        .args(["--max-budget-usd", coding::BUDGET_USD, &prompt]);
-    let (status, connections, output) =
-        capture_reviewed_cli(command, broker, deadline, true, 4096)?;
+        .args(["--max-budget-usd", coding::BUDGET_USD]);
+    let (status, connections, output) = if checksum {
+        let probe = area51::contractor_tool_result::ProbeKind::from_brief(assignment.brief());
+        environment::with_retained_tool(command, deadline, probe, |mut command, mut mailbox| {
+            command.arg(&prompt);
+            capture_reviewed_cli_with_tool(command, broker, deadline, true, 4096, |wire| {
+                mailbox.poll(|request| {
+                    super::contractor::environment::activate_case(wire, request, probe)
+                })
+            })
+        })?
+    } else {
+        command.args(coding::CODING_FLAGS).arg(&prompt);
+        capture_reviewed_cli(command, broker, deadline, true, 4096)?
+    };
     drop(scratch);
     if !status.success() || connections == 0 {
         return Err(io::Error::other(
@@ -617,12 +649,23 @@ fn live_coding_smoke(
         .ok_or_else(|| io::Error::other("coding output did not match the exact synthetic artifact"))
 }
 
-fn capture_reviewed_cli(
-    mut command: Command,
-    broker: &mut (impl Read + Write),
+fn capture_reviewed_cli<B: Read + Write>(
+    command: Command,
+    broker: &mut B,
     deadline: Instant,
     live: bool,
     output_limit: usize,
+) -> io::Result<(ExitStatus, usize, Vec<u8>)> {
+    capture_reviewed_cli_with_tool(command, broker, deadline, live, output_limit, |_| Ok(()))
+}
+
+fn capture_reviewed_cli_with_tool<B: Read + Write>(
+    mut command: Command,
+    broker: &mut B,
+    deadline: Instant,
+    live: bool,
+    output_limit: usize,
+    mut poll_tool: impl FnMut(&mut B) -> io::Result<()>,
 ) -> io::Result<(ExitStatus, usize, Vec<u8>)> {
     use std::sync::atomic::{AtomicBool, Ordering};
     let proxy = live
@@ -662,6 +705,7 @@ fn capture_reviewed_cli(
                     if Instant::now() >= deadline {
                         return Err(io::ErrorKind::TimedOut.into());
                     }
+                    poll_tool(broker)?;
                     if let Some(proxy) = &proxy {
                         match proxy.accept() {
                             Ok((socket, peer))
@@ -670,7 +714,12 @@ fn capture_reviewed_cli(
                             {
                                 connections += 1;
                                 super::claude_proxy::attended_connection(
-                                    socket, broker, deadline, &mut bytes, &finished,
+                                    socket,
+                                    broker,
+                                    deadline,
+                                    &mut bytes,
+                                    &finished,
+                                    &mut poll_tool,
                                 )?;
                             }
                             Ok(_) => return Err(io::ErrorKind::PermissionDenied.into()),

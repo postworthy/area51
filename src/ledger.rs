@@ -5,12 +5,15 @@ mod assignment;
 mod checkpoint;
 mod claude_login;
 mod claude_recipient;
+pub(crate) mod claude_tool;
 pub(crate) mod clearance;
 mod commissioning;
 mod contractor;
+pub(crate) mod hangar_environment;
 mod inference;
 mod inference_cost;
 mod mission;
+mod oci_catalog;
 mod operations;
 pub(crate) use operations::OPERATIONS_PAGE_ROWS;
 pub(crate) mod lineage;
@@ -18,8 +21,15 @@ mod repository;
 pub(crate) mod repository_assembly;
 pub(crate) mod repository_clearance;
 pub(crate) mod repository_commission;
+pub(crate) mod repository_implementation;
 pub(crate) use repository::ApprovedRepositoryAssignment;
 mod repository_artifact;
+pub(crate) mod repository_evidence;
+mod repository_invocation;
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub(crate) mod repository_local;
+pub(crate) mod repository_patch;
+mod research_reference;
 mod snapshot;
 pub(crate) use snapshot::RecoveryProposal;
 mod source_bundle;
@@ -34,8 +44,8 @@ pub(crate) use claude_recipient::ClaudeRecipientClaim;
 pub(crate) use commissioning::verify_attenuation;
 pub(crate) use commissioning::{ChildReservation, DEFAULT_CHILD_BUDGET, MAX_CHILD_BUDGET};
 pub(crate) use inference::{
-    InferenceJournal, PROGRAM_REQUEST_BUDGET_EXHAUSTED, ProgramInferenceTokenUsage,
-    TOKEN_ADMISSION_EXHAUSTED,
+    BudgetDecision, InferenceJournal, PROGRAM_REQUEST_BUDGET_EXHAUSTED, ProgramInferenceTokenUsage,
+    RepositoryQueueClaim, RepositoryQueueLaunch, TOKEN_ADMISSION_EXHAUSTED,
 };
 pub(crate) use inference_cost::{InferenceCostRate, ProgramInferenceCostUsage};
 pub(crate) use mission::MAX_NOTE_BYTES;
@@ -72,7 +82,59 @@ CREATE TRIGGER director_ledger_origin_no_update BEFORE UPDATE ON director_ledger
     BEGIN SELECT RAISE(ABORT, 'Director ledger origin is immutable'); END;
 CREATE TRIGGER director_ledger_origin_no_delete BEFORE DELETE ON director_ledger_origin
     BEGIN SELECT RAISE(ABORT, 'Director ledger origin is immutable'); END;";
-const SCHEMA_VERSION: i64 = 53;
+const SCHEMA_VERSION: i64 = 94;
+
+fn stop_watch_error(phase: &'static str, error: io::Error) -> io::Error {
+    use rusqlite::ErrorCode::{DatabaseBusy, DatabaseLocked};
+    if error
+        .get_ref()
+        .and_then(|source| source.downcast_ref::<rusqlite::Error>())
+        .and_then(rusqlite::Error::sqlite_error_code)
+        .is_some_and(|code| matches!(code, DatabaseBusy | DatabaseLocked))
+    {
+        return io::Error::other(format!("execution authority unavailable {phase}: {error}"));
+    }
+    error
+}
+const REPOSITORY_LOCAL_IMPLEMENTATION_SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS repository_local_implementation (
+    execution INTEGER PRIMARY KEY REFERENCES repository_implementation_attempts(execution),
+    recipient_review BLOB NOT NULL CHECK(length(recipient_review)=32),
+    release_review BLOB NOT NULL CHECK(length(release_review)=32),
+    expires_at INTEGER NOT NULL,
+    result_digest BLOB CHECK(length(result_digest)=32)
+) STRICT;
+CREATE TRIGGER IF NOT EXISTS repository_local_implementation_fixed
+BEFORE UPDATE ON repository_local_implementation
+WHEN OLD.result_digest IS NOT NULL OR NEW.result_digest IS NULL
+    OR OLD.execution!=NEW.execution OR OLD.recipient_review!=NEW.recipient_review
+    OR OLD.release_review!=NEW.release_review OR OLD.expires_at!=NEW.expires_at
+BEGIN SELECT RAISE(ABORT,'local implementation receipt is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS repository_local_implementation_retained
+BEFORE DELETE ON repository_local_implementation
+BEGIN SELECT RAISE(ABORT,'local implementation receipt is retained'); END;";
+const REPOSITORY_LOCAL_SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS repository_local_disclosures (
+    review_digest BLOB NOT NULL CHECK(length(review_digest)=32),
+    phase INTEGER NOT NULL CHECK(phase IN(1,2)),
+    execution INTEGER NOT NULL REFERENCES director_execution_runs(execution),
+    prompt_digest BLOB NOT NULL CHECK(length(prompt_digest)=32),
+    input_tokens INTEGER CHECK(input_tokens>=0),
+    output_tokens INTEGER CHECK(output_tokens>=0),
+    CHECK((input_tokens IS NULL)=(output_tokens IS NULL)),
+    PRIMARY KEY(review_digest,phase),
+    UNIQUE(execution,phase)
+) STRICT;
+CREATE TRIGGER IF NOT EXISTS repository_local_disclosure_fixed
+BEFORE UPDATE ON repository_local_disclosures
+WHEN OLD.input_tokens IS NOT NULL
+    OR OLD.review_digest!=NEW.review_digest OR OLD.phase!=NEW.phase
+    OR OLD.execution!=NEW.execution OR OLD.prompt_digest!=NEW.prompt_digest
+    OR NEW.input_tokens IS NULL
+BEGIN SELECT RAISE(ABORT,'local inference disclosure is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS repository_local_disclosure_retained
+BEFORE DELETE ON repository_local_disclosures
+BEGIN SELECT RAISE(ABORT,'local inference disclosure is retained'); END;";
 pub const RELEASE_TTL_SECONDS: u32 = 600;
 
 const SCHEMA: &str = "
@@ -108,6 +170,28 @@ CREATE TABLE completed_artifacts (
     digest BLOB NOT NULL REFERENCES artifact_objects(digest)
 ) STRICT;
 ";
+
+// Preserve the parent table name and all completed-artifact references.
+// SQLite's DROP records deferred violations even though the new parent has
+// the same keys. Check the actual foreign keys before clearing that counter.
+fn migrate_repository_artifact_bound(tx: &Connection) -> Result<()> {
+    let max = area51::repository_capsule::MAX_REPOSITORY_OUTPUT_BYTES;
+    tx.pragma_update(None, "defer_foreign_keys", true)?;
+    tx.execute_batch(&format!(
+        "CREATE TABLE artifact_objects_next (
+            digest BLOB PRIMARY KEY CHECK(length(digest) = 32),
+            contents BLOB NOT NULL CHECK(length(contents) BETWEEN 1 AND {max})
+         ) STRICT;
+         INSERT INTO artifact_objects_next SELECT digest, contents FROM artifact_objects;
+         DROP TABLE artifact_objects;
+         ALTER TABLE artifact_objects_next RENAME TO artifact_objects;"
+    ))?;
+    if tx.prepare("PRAGMA foreign_key_check")?.exists([])? {
+        return Err("artifact migration detected an invalid foreign key".into());
+    }
+    tx.pragma_update(None, "defer_foreign_keys", false)?;
+    Ok(())
+}
 
 const ASSEMBLY_SCHEMA: &str = "
 CREATE TABLE assembly_approvals (
@@ -720,6 +804,125 @@ impl Ledger {
         if version < 53 {
             transaction.execute_batch(claude_recipient::SCHEMA)?;
         }
+        if version < 54 {
+            transaction.execute_batch(inference::budget::SCHEMA)?;
+        }
+        if version < 55 {
+            migrate_repository_artifact_bound(&transaction)?;
+        }
+        if version < 56 {
+            source_bundle::migrate_repository_source_capacity(&transaction)?;
+        }
+        if version < 58 {
+            repository::migrate_output_budget(&transaction)?;
+        }
+        if version < 59 {
+            transaction.execute_batch(repository_patch::SCHEMA)?;
+        }
+        if version < 60 {
+            transaction.execute_batch(repository_patch::VERIFIER_LEASE_SCHEMA)?;
+        }
+        if version < 61 {
+            transaction.execute_batch(repository_patch::HANDOFF_SCHEMA)?;
+        }
+        if version < 62 {
+            transaction.execute_batch(repository_assembly::OFFLINE_CARGO_SCHEMA)?;
+        }
+        if version < 63 {
+            transaction.execute_batch(inference::QUEUE_SCHEMA)?;
+        }
+        if version < 64 {
+            transaction.execute_batch(inference::AUTO_QUEUE_SCHEMA)?;
+        }
+        if version < 65 {
+            research_reference::migrate(&transaction)?;
+        }
+        if version < 66 {
+            research_reference::migrate_observation(&transaction)?;
+        }
+        if version < 67 {
+            research_reference::migrate_model_disclosure(&transaction)?;
+        }
+        if version < 68 {
+            research_reference::migrate_spec_clearance(&transaction)?;
+        }
+        if version < 69 {
+            research_reference::migrate_clean_room_verification(&transaction)?;
+        }
+        if version < 70 {
+            research_reference::migrate_clean_room_retry(&transaction)?;
+        }
+        if version < 71 {
+            transaction.execute_batch(oci_catalog::SCHEMA)?;
+        }
+        if version < 72 {
+            research_reference::migrate_tool_requests(&transaction)?;
+        }
+        if version < 73 {
+            transaction.execute_batch(hangar_environment::SCHEMA)?;
+        }
+        if version < 74 {
+            transaction.execute_batch(hangar_environment::INITIAL_OCI_SCHEMA)?;
+        }
+        if version < 75 {
+            hangar_environment::migrate_tool_policy(&transaction)?;
+        }
+        if version < 76 {
+            hangar_environment::migrate_tool_bundle(&transaction)?;
+        }
+        if version < 77 {
+            transaction.execute_batch(hangar_environment::CUTOVER_SCHEMA)?;
+        }
+        if version < 78 {
+            transaction.execute_batch(hangar_environment::SUCCESSOR_SCHEMA)?;
+        }
+        if version < 79 {
+            transaction.execute_batch(inference::CUTOVER_DISPATCH_SCHEMA)?;
+        }
+        if version < 80 {
+            repository::migrate_opaque_inputs(&transaction)?;
+        }
+        if version == 80 {
+            repository::migrate_output_budget(&transaction)?;
+        }
+        if version < 82 {
+            repository_implementation::migrate(&transaction)?;
+        }
+        if version < 83 {
+            transaction.execute_batch(contractor::OCI_SCHEMA)?;
+        }
+        if version < 84 {
+            repository::migrate_output_budget(&transaction)?;
+        }
+        if version < 85 {
+            transaction.execute_batch(repository_invocation::SCHEMA)?;
+        }
+        if version < 86 {
+            transaction.execute_batch(REPOSITORY_LOCAL_SCHEMA)?;
+        }
+        if version < 87 {
+            transaction.execute_batch(REPOSITORY_LOCAL_IMPLEMENTATION_SCHEMA)?;
+        }
+        if version < 88 {
+            transaction.execute_batch(hangar_environment::CATALOG_NEEDS_SCHEMA)?;
+        }
+        if version < 89 {
+            transaction.execute_batch(repository_evidence::SCHEMA)?;
+        }
+        if version < 90 {
+            transaction.execute_batch(inference::TOOL_RESULT_DISCLOSURE_SCHEMA)?;
+        }
+        if version < 91 {
+            transaction.execute_batch(inference::REPOSITORY_TOOL_REVOCATIONS_SCHEMA)?;
+        }
+        if version < 92 {
+            transaction.execute_batch(inference::CONTRACTOR_TOOL_RESULT_SCHEMA)?;
+        }
+        if version < 93 {
+            transaction.execute_batch(claude_tool::SCHEMA)?;
+        } else if version < 94 {
+            claude_tool::migrate_v93(&transaction)?;
+        }
         if version < SCHEMA_VERSION {
             transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         }
@@ -759,7 +962,8 @@ impl Ledger {
     ) -> std::result::Result<T, E> {
         use std::{sync::mpsc, thread, time::Duration};
 
-        self.check_execution_activity(execution, true)?;
+        self.check_execution_activity(execution, true)
+            .map_err(|error| stop_watch_error("before dispatch", error))?;
         thread::scope(|scope| {
             let (finished, completion) = mpsc::channel::<()>();
             let monitor = thread::Builder::new().spawn_scoped(scope, move || {
@@ -772,7 +976,7 @@ impl Ledger {
                             return Ok(());
                         }
                         interrupt();
-                        return Err(error);
+                        return Err(stop_watch_error("during dispatch", error));
                     }
                 }
                 Ok(())
@@ -4161,6 +4365,76 @@ mod tests {
     }
 
     #[test]
+    fn exclusive_ledger_outage_identifies_the_watch_phase_and_interrupts_transport() -> Result<()> {
+        use std::{sync::mpsc, time::Duration};
+
+        let directory = private_test_directory()?;
+        let mut ledger = Ledger::create_or_open(directory.path())?;
+        let capsule = TaskCapsule::new(
+            701,
+            SourceRevision {
+                file: SourceFile::Clamp,
+                revision: 1,
+            },
+            "synthetic authority outage",
+        )?;
+        ledger.create_program(SCOPE.program)?;
+        ledger.create_cell(SCOPE.program, SCOPE.cell)?;
+        ledger.approve_director_assignment(
+            &capsule,
+            SCOPE,
+            &[1; 32],
+            AssignmentGrants::default(),
+        )?;
+        let execution =
+            ledger.begin_director_execution(&capsule, SCOPE, 100, "a51-struct02", None)?;
+        let mut watch = Ledger::open_inference_stop_watch(directory.path())?;
+        let writer = Ledger::open_for_launch(directory.path())?;
+
+        writer.0.execute_batch("BEGIN EXCLUSIVE")?;
+        let denied: io::Result<()> = watch.with_execution_stop_watch(
+            execution,
+            || panic!("broker started before it could verify authority"),
+            || panic!("dispatch started before authority was verified"),
+        );
+        writer.0.execute_batch("ROLLBACK")?;
+        assert!(
+            denied
+                .unwrap_err()
+                .to_string()
+                .contains("execution authority unavailable before dispatch")
+        );
+
+        let (sender, receiver) = mpsc::channel();
+        let denied = watch.with_execution_stop_watch(
+            execution,
+            move || {
+                let _ = sender.send(());
+            },
+            || -> io::Result<()> {
+                writer
+                    .0
+                    .execute_batch("BEGIN EXCLUSIVE")
+                    .map_err(io::Error::other)?;
+                let interrupted = receiver.recv_timeout(Duration::from_secs(2));
+                writer
+                    .0
+                    .execute_batch("ROLLBACK")
+                    .map_err(io::Error::other)?;
+                interrupted.map_err(io::Error::other)
+            },
+        );
+        assert!(
+            denied
+                .unwrap_err()
+                .to_string()
+                .contains("execution authority unavailable during dispatch")
+        );
+        ledger.require_active_execution(execution)?;
+        Ok(())
+    }
+
+    #[test]
     fn managed_stop_serializes_with_artifact_publication() -> Result<()> {
         let directory = private_test_directory()?;
         let capsule = TaskCapsule::new(
@@ -4333,6 +4607,61 @@ mod tests {
         assert_eq!(
             ledger.read_mission(SCOPE.program, None)?,
             "Second private note"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn artifact_capacity_migration_preserves_existing_references_and_foreign_keys() -> Result<()> {
+        let mut ledger = Connection::open_in_memory()?;
+        ledger.pragma_update(None, "foreign_keys", true)?;
+        ledger.execute_batch(SCHEMA)?;
+        ledger.execute_batch(ARTIFACT_SCHEMA)?;
+        ledger.execute(
+            "INSERT INTO approvals(assignment,capsule) VALUES(1,x'01')",
+            [],
+        )?;
+        ledger.execute(
+            "INSERT INTO executions(id,assignment,peer_pid) VALUES(1,1,1)",
+            [],
+        )?;
+        let digest = [2u8; 32];
+        ledger.execute(
+            "INSERT INTO artifact_objects VALUES(?1,x'0102')",
+            [&digest[..]],
+        )?;
+        ledger.execute(
+            "INSERT INTO completed_artifacts VALUES(1,?1)",
+            [&digest[..]],
+        )?;
+        let transaction = ledger.transaction()?;
+        migrate_repository_artifact_bound(&transaction)?;
+        transaction.commit()?;
+        let restored: Vec<u8> = ledger.query_row(
+            "SELECT contents FROM completed_artifacts JOIN artifact_objects USING(digest) WHERE execution=1",
+            [], |row| row.get(0),
+        )?;
+        assert_eq!(restored, [1, 2]);
+        assert!(
+            ledger
+                .execute(
+                    "DELETE FROM artifact_objects WHERE digest=?1",
+                    [&digest[..]]
+                )
+                .is_err()
+        );
+        let larger = vec![b'x'; area51::repository_capsule::MAX_REPOSITORY_OUTPUT_BYTES];
+        ledger.execute(
+            "INSERT INTO artifact_objects VALUES(?1,?2)",
+            params![[3u8; 32], larger],
+        )?;
+        assert!(
+            ledger
+                .execute(
+                    "INSERT INTO artifact_objects VALUES(?1,?2)",
+                    params![[4u8; 32], vec![b'x'; larger.len() + 1]]
+                )
+                .is_err()
         );
         Ok(())
     }

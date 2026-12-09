@@ -1,5 +1,176 @@
 # AREA51-POC-001 evidence
 
+## Shared Hangar and dedicated Research retirement
+
+Both current synthetic packages deny retired Research provisioning before
+dispatch. The Director assistant does not advertise those tools, and its
+dispatch rejects fabricated legacy requests. Historical records remain
+available to the Director. The Linux and Mac hardware checks used real
+guests with reviewed read-only OCI backing. Signed-out Codex and Claude
+checksum rehearsals were independently exercised on both hosts. They do
+not qualify credentialed OCI, arbitrary package installation, or
+Contractor cutover and resume.
+
+The Linux synthetic clean-room case used an actual local Director and
+offline Native workers. Implementation received only the reviewed spec.
+Independent Assembly accepted the corrected output and rejected a
+mismatch. Separate Linux smoke attempts encountered intermittent guest
+disconnects before broker admission. No worker was admitted by those
+failed handshakes. Successful checks and retries are recorded separately
+in the retained synthetic qualification records.
+After one failed Assembly startup left scratch, installed `area51 recover`
+reconciled exactly that run and removed its socket. The subsequent audit
+found no active or unidentified scratch, no retained sockets and no
+SQLite foreign-key errors.
+
+## Apple-silicon Native OCI activation and cutover
+
+On an installed synthetic Mac package the pinned loopback model
+requested the reviewed ARM64 checksum tool and used it against the
+named source revision without restarting the worker. A different tool
+was denied. The ledger bound activation and the quarantined patch to the
+same execution. Four installed cutover scenarios verified ordinary
+restore, stale checkpoint re-staging, target revocation before restore,
+and staging without explicit apply. The negative cases launched no
+successor and preserved the exact checkpoint for private recovery.
+The restored worker retained the original Assignment and inference
+budget and did not inherit the predecessor transcript. Linux KVM
+cutover and Codex OCI regression smokes passed. This evidence does not
+qualify an external provider, arbitrary tools, or Contractor resume.
+
+## Pinned ARM64 OCI disk and broker on Apple silicon
+
+An installed synthetic Mac package rejected a writable disk and a
+disk changed after materialization, both before boot. With the exact
+offline disk the confined helper booted a Linux ARM64 guest with
+the dedicated virtio broker and no guest vsock device. The guest
+verified the block device read-only bit and the filesystem write
+denial. It ran confined Debian executables from the disk, denied
+unprivileged broker access and passed the host and guest network
+checks. Teardown reaped the guest, left the disk unchanged and
+retained no broker socket. A separate non-OCI Native Assignment
+passed on the same installed package. The earlier package without
+block support failed closed before guest boot. No account or
+Assignment data crossed into the OCI fixture. This is hardware
+qualification of one disk and broker path, not Mac OCI provisioning
+or protected admission.
+
+## Reviewed Codex OCI attachment on Linux x86-64
+
+The installed synthetic smoke denied a mount without an exact Contractor
+review, a same-image review from another Cell, an altered review file,
+a revoked catalog entry and an attempt to omit the backing. None booted
+a guest. One approved Codex execution completed after the exact
+read-only mount receipt, and a separate ordinary Codex execution
+completed without a mount. The ledger contained the same artifact
+digest for both and no external inference request. The OCI run used the
+existing network denial and private broker checks. Neither run touched
+a host account. A subsequent installed run also exercised the pinned
+app-server's typed tool callback. A distinct unprivileged guest UID ran
+a fixed-input checksum inside the read-only OCI filesystem. One applied
+request and its mount and artifact belonged to the original execution.
+The continuation rejected an altered result in focused tests. These
+tests do not qualify general tool installation, an OCI runtime root,
+account continuity or checkpoint resume.
+
+## Hosted Contractor tool-result evidence
+
+Installed Linux KVM with Codex 0.173.0 passed both the ordinary checksum
+and bounded synthetic static inspection paths using an approved account.
+The static inspection run recorded zero tool-result disclosures before
+reviewed activation and exactly one bounded projection after it. Initial
+context carried neither the ELF nor the projected result. Separate
+verification rejected altered review bytes and checked the returned
+artifact and guest teardown. These results cover the pinned cases, not
+unrestricted tool installation, networking, or hosted disclosure.
+
+Apple silicon passed installed account-free checks. The signed-in Claude
+checksum and static-inspection receipts have not been verified end to
+end. The synthetic qualification does not enable protected deployment
+on either host.
+
+## Linux clean-room development evidence
+
+On an installed Linux x86-64 synthetic candidate, real KVM Research
+guests acknowledged the exact reviewed read-only binary, rejected
+crossed Cell and altered approvals, denied replay, and tore down
+after bounded CLI observations. The output-cap test returned no
+observation receipt and verified guest teardown. The same installed
+candidate passed Native UTF-8 edit, patch publication, and
+independent patch-test regressions. A successful preview is not
+evidence that a probe ran or that a generated spec is correct.
+
+In the real local Director chat, a reviewed offline Research run
+returned a spec whose ordering rule contradicted its own observation
+table. The Director withheld Clearance, and the next round retained
+the exact earlier receipts while testing the missing boundaries in
+new Research guests. A later frozen Linux install also denied 11
+direct negative controls for changed, oversized, stale, linked and
+special-file input, and for altered, crossed, stale, or replayed
+Clearance. No Research or Clearance attempt was added by those controls.
+An intentionally wrong candidate compiled and failed all ten independent
+cases. The first normal synthetic candidate compiled and failed three
+of ten. Assembly reaped both guests and exported neither candidate.
+On a subsequent identified Linux x86-64 installation, the local Director
+assistant coordinated the synthetic two-Cell workflow from one brief and
+separate exact approvals. The Director corrected the Research draft
+against actual observations before releasing it. The first Implementation
+candidate failed compilation. One bounded offline repair passed all ten
+independent comparisons of exit status, stdout and stderr. A separately
+reviewed known-wrong candidate failed all ten on the same installation.
+Assembly ran in real KVM guests and reaped both. The passing report was
+independently verified against the ledger before byte-identical source was
+exported. The installed Director, Native UTF-8 and Research smokes and
+543 offline release tests passed. One opt-in test was not run.
+
+This is a successful reviewed synthetic console workflow, not unattended
+success. No private reference was used. It does not qualify protected
+operation or macOS clean-room execution.
+
+### Debian OCI extension
+
+Installed Linux x86-64 synthetic runs exercised first-use official Debian
+pull, exact digest reuse, failed refresh, revocation with cached bytes,
+offline-only denial, and allowlisted offline import. Separate real KVM
+Research guests verified the package policy and that a guest-local install
+did not carry into the next guest. A local-model dynamic replacement
+passed ten independent exit-status, stdout, and stderr comparisons.
+The exported Rust source matched the reviewed digest and could not
+overwrite an existing destination. The frozen installation used for
+the live Director intake and local Research also rejected a known-wrong
+candidate and separately passed all ten checks on an independently
+generated replacement. Both Assembly guests reaped. These are synthetic
+checks only. They do not qualify protected deployment.
+
+The expanded provisioning build was exercised with 96 authenticated
+public Debian archives in a fresh KVM guest. A synthetic ELF loaded the
+Qt Widgets runtime, the guest reaped, and the follow-up guest without
+provisioning could not load it. Static Research and Native UTF-8 smokes
+also passed on this installation. The expanded guest uses the existing
+larger memory reservation gate and does not grant networking.
+
+### Read-only binary Research
+
+On an installed Linux x86-64 synthetic candidate, the fixed-query
+analysis lane installed the hash-pinned radare2 and r2ghidra 6.2.6
+public packages before staging a non-executable fixture. KVM runs
+returned metadata, imports, and Ghidra pseudocode containing the
+fixture's known branches and return values. All ran with the dedicated
+broker and no external networking and reaped after the query. A probe
+with arbitrary command arguments was refused at preview. The analysis
+capture limit is separate from ordinary reference invocation. Raw
+analysis is eligible only for exact reviewed local Research disclosure,
+not direct Clearance to Implementation.
+
+## Reviewed repository workflows RW-01 through RW-06
+
+All six Linux workflow gates passed on one frozen source, including hosted
+same-account queueing and cancellation with zero requests for the cancelled
+job. Apple silicon passed App Sandbox, Native conformance, offline Cargo
+and reviewed Python Assembly from the same source. Reviewed repository Native
+watchdog roots remain Linux-only. The results do not enable protected
+production or qualify a hosted account on the Mac. [Gate-level evidence and handoff](GOALS/AREA51-REPOSITORY-WORKFLOWS.md#final-qualification-and-handoff)
+
 ## Saved Director chats and system prompt review
 
 Linux and Apple-silicon terminal smoke tests verified `/new`, the `/resume` picker after process restart, and the export, review and confirmation flow for system prompts. The fixture confirmed that unreviewed edits did not change model context, changes to the draft after preview did not alter the confirmed prompt, and the first message under the new prompt did not include old chat. Resuming an older chat restored its original editable system prompt. Private mission output was not part of chat. A store regression test denied a copied record under another Director, a different route, and a stale revision. Tests used synthetic accounts and a loopback fixture.
@@ -209,6 +380,44 @@ The same installation ran Puzzles and Terminal only after refreshing the same ap
 
 Rules was staged for the same installation. Its exact recipient review was rendered and verified locally, without creating a recipient approval, execution or provider request. The earlier two unconfirmed Rules requests remain recorded in their separate installations. The independent transcripts have so far verified reference components. The final check needs the real Rules patch and isolated Oracle runs with all three actual model artifacts.
 
+### Repository inference token extension verification
+
+Linux x86-64 release tests used a loopback TLS fixture with synthetic input and confirmed-usage records. The automatic doubling case raised an approved 30-token threshold to 60 and completed three requests with 54 confirmed tokens. The manual case rejected an oversized Director decision and a replayed approval, then completed after a valid decision. The Program-cap case accepted an in-scope automatic extension but denied subsequent dispatch at the unchanged Program ceiling. The policy unit test checked doubling, the absolute ceiling, request-count validation, and rejection of empty or oversized justification. No live provider or macOS run was performed for this feature.
+
+The live Assignment floor and Director chat use separate policies. Release tests reject live thresholds below 8,192, check that Director chat omits optional token limits, validate a synthetic Anthropic model metadata response, and preserve a streamed Director reply larger than the prior 32 KiB limit.
+
+### Local Director operator and repository timeout pilot
+
+On Linux x86-64, the loopback Director model used a session-bound plan to issue six exact repository recipient previews, approve them, and launch the workers. Both manual token approvals were issued through the assistant's delegated action. Both fixed-budget Assignments published and the three original Hyperfine acceptance tests passed together in a separate network-disabled Linux namespace. The two auto-extension and two manual-extension Assignments exhausted their four admitted requests without releasing patches. None of these six runs timed out. The Director had to remind the assistant once to continue monitoring a live run. No Mac or protected production qualification was attempted.
+
+The loopback TLS auto-extension test delayed the provider response beyond the original request limit and verified that the next request completed under the pre-approved extended timeout. Local tests also reject unlisted commands, changed pinned plan inputs, route substitution, and out-of-plan actions.
+
+The Linux Director alert smoke used a deterministic loopback route to launch one action, close the console, and reopen on the same unexpired grant without reapproval. The completion woke the assistant and it started two authorized follow-ons. Two completion notices and one failure notice were handled without replay. A separate check with the configured local Qwen model used one Director prompt to create a synthetic Program, received its completion alert, and created the dependent Cell. Both alerts were handled. No hosted inference or Mac run was used for these alert checks.
+
+The direct conversation smoke issued no operator-plan command. It executed a same-response batch in order to create a synthetic Program and Cell, and rejected a third operation targeting a Program not named in the request. The configured local Qwen model also completed both actions from one ordinary chat prompt without a plan or confirmation. SQLite state and the operation audit independently recorded both changes. No hosted inference or Mac run was used for this check.
+
+Linux PTY tests exercised three chat-only plan paths against a deterministic loopback model. A file preview did not contact the model or launch work, and plain-language confirmation executed the original snapshot after the file changed. A single instruction could run an already-reviewed file. A model-proposed plan did not execute before human confirmation. The local Qwen model also set a synthetic Program worker cap through both an already-reviewed file and a model-proposed plan confirmed in chat, with one audited dispatch in each case and no operator slash commands. The Contractor and checkpoint catalog entries map to the existing reviewed commands. This check did not run those workflows, use hosted inference, or qualify macOS.
+
+### Hyperfine chat-only repository exercise
+
+The current Linux synthetic installation used the pinned public Hyperfine checkout at `c5161524980522320c7d3425e714cc0965a869a5` and package source `90df23d1828f20e232870e0e4d1ddfa2438283b4ee4ff677f30c0ef6eeb5deb4`. Local Qwen authorized each reviewed Assignment from chat without operator slash commands. All 12 serialized worker launches used byte-identical recipient reviews and a single audited dispatch per preview, approval and launch. All 57 inference requests were confirmed. A separate batch attempt found that the streamed parser limited Operator batches to the public help ceiling. The fix passed the new boundary regression and the live six-Assignment dispatch. That batch made no inference requests because the existing Linux account needed refresh and parallel workers hit its credential lock. The serialized run refreshed the same profile without an account switch.
+
+Auto-double granted the requested increase from 8,192 to 16,384, but Matching did not publish a usable artifact. Both manual approvals in the initial attempt and both in the retry were executed by the Director assistant after seeing a justification. The manual retry published both files, but only one of three independent tests passed. Matching was exactly 4,096 bytes and failed to return the required result. The first fixed-budget Matching retry also published exactly 4,096 bytes and failed Python syntax checking. A separately reviewed compact-output Assignment then published a 3,780-byte Matching patch. Its combination with the original fixed-budget Plot patch preserved existing metric helpers and passed all three original tests in a separate network-disabled Linux namespace. The checkout remained clean and no worker runtime directories remained. The 4 KiB replacement cap, Python Assembly qualification, and production readiness were not changed by this replay.
+
+### Repository output budget and Hyperfine rerun
+
+Linux x86-64 synthetic package source `37a05da7cbfd70802b5476323eecc8222f04308127dfefad82dce268f4cbca36` used Rust 1.96.0, libkrun 1.19.8 and libkrunfw 5.6.2. A live KVM rehearsal rejected 8,193 bytes before launch under an 8,192-byte approval and exported all 8,192 approved bytes with the exact digest from a separate guest run. The final source release suite passed 497 tests with one preexisting opt-in test ignored. It includes maximum and oversize guest exchange, legacy capsule decoding, an escaped model output larger than the old HTTP request limit, ledger settlement, and preservation of legacy artifact references during migration. Strict Clippy and the Director chat smoke passed.
+
+The local Director assistant used ordinary chat to launch the six reviewed Linux Hyperfine Assignments with default 16 KiB, reviewed 24 KiB and reviewed 32 KiB output budgets. All six published on their first attempt in this rerun. All 16 inference requests confirmed, both automatic and both assistant-reviewed manual extensions moved from 8,192 to 16,384 tokens, and no progress reminder was needed. Matching replacements were 5,594, 5,409 and 5,294 bytes, respectively. All three scenarios passed the three original tests in a separate network-disabled namespace and preserved existing metric helpers. The checkout stayed clean and no worker directories remained. This is not a macOS run or an AREA51 Python Assembly qualification. The current 4 KiB staged-input and 8 KiB aggregate input ceilings remain.
+
+### Elastic repository file capacity
+
+Linux x86-64 package source `b68d120aeaf86eb74198698d201199bc179f9428e85516b3fa2301df0271396f` staged a 1 MiB approved reference and transferred its exact revision to two separate KVM guests. The first execution grew its output budget from 16,384 to 25,600 bytes to publish 20,480 exact bytes. The second Assignment independently reviewed and used that entire artifact as its new base, grew from 4,096 to 10,240 for an 8,192-byte output, and denied a 12,289-byte result under its 12,288-byte ceiling before launch. Exact artifact digests, source acknowledgements, SQLite integrity, and cleanup were checked. The checkout fixture omitted an unselected sibling. A separate recipient preview admitted the full 8,192-byte follow-on base, rejected the 1 MiB reference, and made no provider request. No macOS deployment or hosted paged reads were exercised.
+
+### Repository patch grant and candidate broker components
+
+The Linux release fixtures reviewed and persisted five repository paths with only two writable targets. Altering a target, its base revision or its output revision invalidated the saved review. The original v5 capsule round-tripped unchanged. The socket-exchange fixture independently applied a two-file batch against a 1 MiB source and a small test file, compared both candidate digests and output revisions, and denied a stale second base, a write to a read-only path, and a repeated preparation. A patch capsule cannot use the ordinary single-file launch, recipient, Commission, Clearance or settlement paths. These tests exercise grant binding and candidate preparation. They do not exercise a KVM patch run, project verification, or atomic ledger publication.
+
 ### Three Locks Linux live pilot pass
 
 After the Director approved two additional Rules requests, the same signed `63286250` candidate bound the exact staged review to execution 3. Both issued requests confirmed (2,451 input and 307 output tokens). The first request SHA-256 matched the exact review at `64192f5ae6365c8a3842e9d534fe272f700e476e37d4d8a5bf95fc56838ec007`. The worker published only `src/rules.rs@2`, SHA-256 `da8d059d117f0540c058ecb232e701b61a78ef12e7aac834bb596a7934fe3850`, and reaped in 18.892418 ms. The live Program recorded six confirmed requests across the three Assignments. The historical unconfirmed Rules reservations were preserved in the two older runs.
@@ -255,15 +464,15 @@ A separate untimed Mac repository rehearsal reused that authenticated installati
 
 ## Post-review authority, custody and Contractor preflight
 
-The combined source `bcd2d97c7160b9bb8f5a7d5a90961bf420eb1ee242ccdaa90aca27e19f655c48` passed Linux formatting, strict all-target Clippy, the bootless source check and all 334 default release tests under Rust 1.96.0. The separately run RSS test passed at 5,732 KiB. Its manifest under `target/post-review-combined.Dydm5d` has SHA-256 `b5ae64603df2cca39e602a31b3c0e0a8e2c6ea8db910bd77b946e70f9b984854`.
+The combined source `bcd2d97c7160b9bb8f5a7d5a90961bf420eb1ee242ccdaa90aca27e19f655c48` passed Linux formatting, strict all-target Clippy, the bootless source check and all 334 default release tests under Rust 1.96.0. The separately run RSS test passed at 5,732 KiB. Its manifest in the local evidence bundle has SHA-256 `b5ae64603df2cca39e602a31b3c0e0a8e2c6ea8db910bd77b946e70f9b984854`.
 
 The one-shot v1 issuer now consumes the exact approved nonce under the custodian lock before signing. A full nonblocking response pipe produces no partial output and releases the lock after a bounded wait. The ordinary Linux CLI denied a crossed operation before consumption, emitted one independently verified Ed25519 response for the exact challenge, and denied replay. The local synthetic issuer CLI manifest SHA-256 is `3863a45163d3c7cce02c882f3cc258fa00edcd4fbdb3cfb448a23d99aa75d3ce` in the same evidence directory. A protected deployment still needs independently controlled custodian records, keys and relay in a separate restore domain.
 
-The signed recovery witness used the exact sealed Linux repository fixture. It matched the independently recovered artifact and provenance hashes without writing either plaintext file. Verification succeeded after removing the local recovery key and attestor private key from the test directory. A crossed execution was denied and the witness could not be used as live Director state. The focused Linux release tests and CLI evidence are under `target/recovery-witness-integrated.EdIQsJ`, manifest SHA-256 `ffe34aad2c051e694ec286ac8db65c763986ebd27045151ae326f3cb633e9b39`. The check establishes signed, key-free verification of this synthetic custody record. Operational retention and independent key custody remain separate.
+The signed recovery witness used the exact sealed Linux repository fixture. It matched the independently recovered artifact and provenance hashes without writing either plaintext file. Verification succeeded after removing the local recovery key and attestor private key from the test directory. A crossed execution was denied and the witness could not be used as live Director state. The focused Linux release tests and CLI evidence are in the local evidence bundle, manifest SHA-256 `ffe34aad2c051e694ec286ac8db65c763986ebd27045151ae326f3cb633e9b39`. The check establishes signed, key-free verification of this synthetic custody record. Operational retention and independent key custody remain separate.
 
-A separate Linux C API experiment tested capture without a newly created plaintext snapshot file. The exact bundled SQLite 3.54.1 copied a pinned synthetic WAL read transaction into an 8 KiB in-memory image. The unmodified WAL format header failed read-only deserialization with SQLite code 14. Changing its validated `2/2` pair to rollback format `1/1` before validation yielded the committed row, excluded the concurrent uncommitted row, preserved the application ID and denied writes. Only the original synthetic database remained in the successful scratch directory. This experiment did not change the product. An authenticated volatile channel to an independently authorized full-snapshot reviewer is still required, along with macOS and memory-bound verification. The evidence manifest under `target/volatile-snapshot-evidence.4ResBV` has SHA-256 `8e88011b3d5161dc4e9eec9f5433eb775d6b82de92078f660ce01a8b0aec15e3`. [SQLite deserialization requirements](https://www.sqlite.org/c3ref/deserialize.html)
+A separate Linux C API experiment tested capture without a newly created plaintext snapshot file. The exact bundled SQLite 3.54.1 copied a pinned synthetic WAL read transaction into an 8 KiB in-memory image. The unmodified WAL format header failed read-only deserialization with SQLite code 14. Changing its validated `2/2` pair to rollback format `1/1` before validation yielded the committed row, excluded the concurrent uncommitted row, preserved the application ID and denied writes. Only the original synthetic database remained in the successful scratch directory. This experiment did not change the product. An authenticated volatile channel to an independently authorized full-snapshot reviewer is still required, along with macOS and memory-bound verification. The evidence manifest in the local evidence bundle has SHA-256 `8e88011b3d5161dc4e9eec9f5433eb775d6b82de92078f660ce01a8b0aec15e3`. [SQLite deserialization requirements](https://www.sqlite.org/c3ref/deserialize.html)
 
-The unmodified Claude Code 2.1.332 and pinned musl loader were SHA-256 checked and run in a disposable Linux namespace with a synthetic loopback service. Both requests advertised no built-in tools or MCP servers. The pinned CLI reported exact errors for the scripted Read and unknown MCP requests without disclosing either canary. A synthetic managed MCP configuration was rejected before starting the fixture. The run used no account, managed organization settings or external provider. The namespace proof under `target/claude-tool-free-local.U2tL7J` has manifest SHA-256 `453dc038a05d35a48ab0b27da43ac95148849417e33c89a7c6fdb583de09e528`. Guest execution of this new fixture and managed Claude authentication remain separate checks.
+The unmodified Claude Code 2.1.332 and pinned musl loader were SHA-256 checked and run in a disposable Linux namespace with a synthetic loopback service. Both requests advertised no built-in tools or MCP servers. The pinned CLI reported exact errors for the scripted Read and unknown MCP requests without disclosing either canary. A synthetic managed MCP configuration was rejected before starting the fixture. The run used no account, managed organization settings or external provider. The namespace proof in the local evidence bundle has manifest SHA-256 `453dc038a05d35a48ab0b27da43ac95148849417e33c89a7c6fdb583de09e528`. Guest execution of this new fixture and managed Claude authentication remain separate checks.
 
 The `bcd2d97c` Apple-silicon runner exited 101 during compilation. Rust rejected a 16-bit Darwin `mode_t` passed as the variadic argument to `openat` in the new issuer. No Mac release tests or installed smoke ran from this candidate. The corrected source `7bafd25b1d865e5bf308786dc86f8b919ea95c8b184b430b391638786f18a24f` passes the file creation mode at the promoted C integer width. Linux formatting passed after the correction. The prior Mac compiler log is retained in `~/code/area51/target/area51-final-bcd2d97c/macos/evidence/build.log`. Run the focused Mac compiler and issuer tests before a paired retry. Linux `bcd2d97c` passed its release tests and continued its original installed smoke.
 
@@ -271,9 +480,9 @@ The exact corrected source built on the Apple-silicon Mac with Rust 1.96.0. All 
 
 Linux `bcd2d97c` later completed the installed smoke in 311.02 seconds and the protected-format Native rehearsal in 0.78 seconds. It authenticated the retained signed synthetic and protected-format archives. Its index found 25 fixture categories and 35 observations with none missing. The Linux-only index in `target/area51-final-bcd2d97c` has SHA-256 `5e8660ec2b32f1c1f470329cc468498c652376d3903030e1bb962af67c67ca55`. There is no matching successful Mac package for that exact source.
 
-Corrected Linux `7bafd25b` passed all eight focused authority tests after the original measured run exited. The released CLI binary verified one exact Ed25519 response, denied a crossed operation before consumption, and denied replay. The manifest under `target/issuer-portability-linux.AJjyQH` has SHA-256 `5cc8cc811eb1c2b66ab6fafd9b515dc894f7fab9529377c375713b28d71ada15`. This focused check used synthetic records and no guest or inference account.
+Corrected Linux `7bafd25b` passed all eight focused authority tests after the original measured run exited. The released CLI binary verified one exact Ed25519 response, denied a crossed operation before consumption, and denied replay. The manifest in the local evidence bundle has SHA-256 `5cc8cc811eb1c2b66ab6fafd9b515dc894f7fab9529377c375713b28d71ada15`. This focused check used synthetic records and no guest or inference account.
 
-The corrected Linux CLI also exercised the normal two-second relay deadline. A full nonblocking pipe returned `authority relay pipe write timed out` after 2.004 seconds. All 65,536 preexisting buffered bytes matched, with no partial authority response. The custody lock became available, the nonce marker remained, and retry produced no bytes. The synthetic CLI test manifest under `target/issuer-live-pipe-timeout.5dp1CT` has SHA-256 `58cf3686ff68b5b87e1c70d957ed4f6659e744f6b69338de4d4b3449899cc1fd`.
+The corrected Linux CLI also exercised the normal two-second relay deadline. A full nonblocking pipe returned `authority relay pipe write timed out` after 2.004 seconds. All 65,536 preexisting buffered bytes matched, with no partial authority response. The custody lock became available, the nonce marker remained, and retry produced no bytes. The synthetic CLI test manifest in the local evidence bundle has SHA-256 `58cf3686ff68b5b87e1c70d957ed4f6659e744f6b69338de4d4b3449899cc1fd`.
 
 The corrected `7bafd25b` shared runners started from exact transfer SHA-256 `74563bc983f46a27ec0b247f2e98fbf17b5db846b94c8474e97644736265aaf5`. Comparing both frozen inventories identified only `src/conformance/authority/issuer.rs`, with the promoted variadic argument and its accompanying safety comment. The audit manifest under `target/area51-final-7bafd25b/portability-audit.Px4ZIH` has SHA-256 `aa7a8c497bc1621fd9a8c94bcfd0f7d4c77fd211cf5218846c860ccd18fa7587`. Both new processes were observed live. The prior mixed outcome remains under `target/area51-final-bcd2d97c` with collector exit 1 and both hosts' terminal records.
 
@@ -285,15 +494,15 @@ The collector exited zero and authenticated all four archives under policy 11 wi
 
 After the measured pair, both authenticated builds ran the pinned Claude Code 2.1.332 in a separate isolated guest with synthetic loopback and signed-out configuration. Both observed no tool or MCP declarations, received two exact denials, withheld the canary and reaped the guest. The Linux check took 3.09 seconds and the Mac check took 3.47 seconds. The logs in `target/area51-final-7bafd25b/claude-no-tools-{linux,macos}` have SHA-256 values `c18322890dfdbebe3421f863b0d2f09218f31e9dff7951555ed94ce6d48f3f96` and `70e86f59f85b67a394c3e911dd6e3da34492ea3dc4a4337d566f6f0a6d5a71ec` respectively. The probe used no account or external inference.
 
-The exact Linux package also produced a signed sealed recovery witness. The exact authenticated Mac package verified execution 1, rejected crossed execution 2 with exit 1 and empty standard output, and preserved the fixture. Only ciphertext and public verification material reached the Mac. The bootless witness verified the previously recorded artifact and provenance with synthetic custody. The verified evidence manifest `/tmp/area51-signed-witness-portable.SPmxIh1Q/final-evidence.sha256` has SHA-256 `584f79d13e1d547cbefbd0009df2c6515908e5de0f9d0820cd4568b47625195b`.
+The exact Linux package also produced a signed sealed recovery witness. The exact authenticated Mac package verified execution 1, rejected crossed execution 2 with exit 1 and empty standard output, and preserved the fixture. Only ciphertext and public verification material reached the Mac. The bootless witness verified the previously recorded artifact and provenance with synthetic custody. The verified evidence manifest has SHA-256 `584f79d13e1d547cbefbd0009df2c6515908e5de0f9d0820cd4568b47625195b`.
 
 ## Authenticated Artifact rendering in Chrome
 
-The exact signed `7bafd25b` Linux archive and captured runner trust pins verified. The later handoff receipt was denied for fresh installation. The fixture then installed by the independently authenticated archive digest. Sandboxed Chrome 146 opened two authenticated Artifact pages with a synthetic completed ledger row and a digest-bound payload per page. It displayed the markup payload literally and the binary payload as exact base64, with matching provenance. A fresh browser context received HTTP 403. The page emitted no active marker elements or external requests. The local canary listener saw zero browser connections and recorded a separate positive control. The ledger bytes stayed unchanged and uninstall passed. This test covers authenticated rendering of retained artifacts. The fixture seeded the completed rows and ran no provider or guest. The manifest under `target/area51-artifact-chrome-7bafd25b.YFzebh` verified with SHA-256 `9f9f4c6755856b85e290d4da73177db1dc4490f41cf191fc7e04b5a33c0b8b4e`.
+The exact signed `7bafd25b` Linux archive and captured runner trust pins verified. The later handoff receipt was denied for fresh installation. The fixture then installed by the independently authenticated archive digest. Sandboxed Chrome 146 opened two authenticated Artifact pages with a synthetic completed ledger row and a digest-bound payload per page. It displayed the markup payload literally and the binary payload as exact base64, with matching provenance. A fresh browser context received HTTP 403. The page emitted no active marker elements or external requests. The local canary listener saw zero browser connections and recorded a separate positive control. The ledger bytes stayed unchanged and uninstall passed. This test covers authenticated rendering of retained artifacts. The fixture seeded the completed rows and ran no provider or guest. The manifest in the local evidence bundle verified with SHA-256 `9f9f4c6755856b85e290d4da73177db1dc4490f41cf191fc7e04b5a33c0b8b4e`.
 
 ## Clearance, Assembly and Operations Log rendering in Chrome
 
-A separate Linux check authenticated the exact `ab56d636` ordinary signed handoff and archive before fresh installation by digest. The archive SHA-256 was `892fc1b35dc7d5a99743267b9312c22b59b76ac8865fb9660f9ed5b2c994d47e`. The original measured wrapper still records its protected-rehearsal failure, and the later exact protected recovery is separate. Sandboxed Chrome 146.0.7680.71 received HTTP 200 on authenticated Clearance, failed Assembly result, and Operations Log views. It matched exact escaped request and diagnostic text. The browser's Operations Log matched CLI JSON event for event and omitted the underlying request and diagnostic text. A fresh context received 403 for the exact Assembly URL. The browser made no canary or off-origin page requests and created no active marker nodes. An independent listener recorded its own positive control and zero browser connections. The synthetic ledger remained unchanged and uninstall passed. The reviewed result used seeded synthetic completed rows and exercised actual rendering and session authorization. No guest or provider ran. The verified manifest under `target/area51-rendering-ab56d636-linux.1r7jWT` has SHA-256 `9d00395614891b758e32f9b11a17bb7564b066ba0fe77620f9842b572b7235eb`.
+A separate Linux check authenticated the exact `ab56d636` ordinary signed handoff and archive before fresh installation by digest. The archive SHA-256 was `892fc1b35dc7d5a99743267b9312c22b59b76ac8865fb9660f9ed5b2c994d47e`. The original measured wrapper still records its protected-rehearsal failure, and the later exact protected recovery is separate. Sandboxed Chrome 146.0.7680.71 received HTTP 200 on authenticated Clearance, failed Assembly result, and Operations Log views. It matched exact escaped request and diagnostic text. The browser's Operations Log matched CLI JSON event for event and omitted the underlying request and diagnostic text. A fresh context received 403 for the exact Assembly URL. The browser made no canary or off-origin page requests and created no active marker nodes. An independent listener recorded its own positive control and zero browser connections. The synthetic ledger remained unchanged and uninstall passed. The reviewed result used seeded synthetic completed rows and exercised actual rendering and session authorization. No guest or provider ran. The verified manifest in the local evidence bundle has SHA-256 `9d00395614891b758e32f9b11a17bb7564b066ba0fe77620f9842b572b7235eb`.
 
 ## Authenticated checkpoint rendering and recovery in Chrome
 
@@ -511,7 +720,7 @@ The verified Linux installation rejected both staged live entry points when the 
 
 A private successor adds IPv4 and IPv6 default forwarding observations to the protected local scope digest. It retains the interface and resolver inputs and uses a new digest domain so old deployment reviews require fresh evidence. Five focused parser and digest tests passed, covering gateway and scope changes, stable digests despite volatile counters, malformed or incomplete records, and the previous digest format.
 
-The private reader ran four times in the actual Linux host network namespace under Rust 1.96.0 and kernel `7.0.0-43-generic`. All observations matched over 159 ms. Individual reads took 1.95–3.22 ms. The test printed no route or resolver data. The patch, scope and redacted raw evidence are under `target/route-v2-observation-review.9yhwX5`, manifest SHA-256 `1357f118ba85207e597ebc7572e860b638313059a50d460d0e294cb4d516548b`. The exact staged patch also compiled natively on the authorized Apple-silicon Mac under Rust 1.96.0. Its one focused host test passed. Four complete digests matched over 178 ms and the reads took 1.07–4.89 ms. The verified manifest at `/tmp/area51-route-v2-macos-7bafd25b.AoQ56F/evidence/evidence.sha256` has SHA-256 `9101fbc07247db24deb564cb31e3ca716e01f6aa26aae9df45cd5fff3a8f2762`. The host test left routes unchanged. This initial check tested the patch privately, outside the qualified release. Default routes cover only part of effective network policy. Split DNS, policy rules, more-specific routes and changes that revert between observations still require independent current epoch review.
+The private reader ran four times in the actual Linux host network namespace under Rust 1.96.0 and kernel `7.0.0-43-generic`. All observations matched over 159 ms. Individual reads took 1.95–3.22 ms. The test printed no route or resolver data. The patch, scope and redacted raw evidence are in the local evidence bundle, manifest SHA-256 `1357f118ba85207e597ebc7572e860b638313059a50d460d0e294cb4d516548b`. The exact staged patch also compiled natively on the authorized Apple-silicon Mac under Rust 1.96.0. Its one focused host test passed. Four complete digests matched over 178 ms and the reads took 1.07–4.89 ms. The verified manifest in the local evidence bundle has SHA-256 `9101fbc07247db24deb564cb31e3ca716e01f6aa26aae9df45cd5fff3a8f2762`. The host test left routes unchanged. This initial check tested the patch privately, outside the qualified release. Default routes cover only part of effective network policy. Split DNS, policy rules, more-specific routes and changes that revert between observations still require independent current epoch review.
 
 A separate Linux test compiled the exact staged observer into a narrow harness with a fixed resolver fixture. It created a dummy interface in disposable user, network and mount namespaces. The complete digest changed for an actual IPv4 gateway-only change and for an actual IPv6 gateway-only change, with addresses and resolver held fixed. It returned to the original digest after each restoration. The namespaces isolated the changes from the host network and resolver. The checked manifest is `target/route-v2-disposable-transition.eagZakWL/evidence.sha256` with SHA-256 `843428b5ed87e6f03b7940b974e43020802e5b2c530decca71749dd215baa216`. This Linux test exercises each real kernel route dump and confirms the limit for transitions that revert between reads. A live Mac route-change test and external epoch qualification remain open.
 
@@ -545,7 +754,7 @@ The normal snapshot workflow now compares the manifest's source Director with th
 
 ## Claude Code managed Read policy fixture
 
-The pinned unmodified Claude Code 2.1.332 read an unruled same-directory synthetic file despite an exact managed allow rule for a different file and an explicit deny for a third. This also occurred without the broad CLI Allow setting. With both nonselected files explicitly denied, the synthetic fixture observed only the expected Read declaration, both denied receipts and no forbidden canaries. The runtime remained signed out. Verification used a disposable Linux namespace with synthetic loopback. The log at `/tmp/area51-claude-read-policy.GuF2su/namespace-managed-read-final.log` has SHA-256 `ca2f67da48d8d0a73b2d5914cb8dc0e6aeeb59012a283de83eda6a7d43ab3028`. The result applies to the exact configured paths and leaves a filesystem boundary necessary for protecting reusable credentials. There was no employer setting, live provider request or account access.
+The pinned unmodified Claude Code 2.1.332 read an unruled same-directory synthetic file despite an exact managed allow rule for a different file and an explicit deny for a third. This also occurred without the broad CLI Allow setting. With both nonselected files explicitly denied, the synthetic fixture observed only the expected Read declaration, both denied receipts and no forbidden canaries. The runtime remained signed out. Verification used a disposable Linux namespace with synthetic loopback. The log in the local evidence bundle has SHA-256 `ca2f67da48d8d0a73b2d5914cb8dc0e6aeeb59012a283de83eda6a7d43ab3028`. The result applies to the exact configured paths and leaves a filesystem boundary necessary for protecting reusable credentials. There was no employer setting, live provider request or account access.
 
 The strengthened fixture is integrated at `43b2e763efaa59e75c13e89193610c5cf76b65c98146067d49e667ec1c82c634`. A fresh Rust 1.96.0 host and static musl worker used the pinned libkrun 1.19.8 and firmware 5.6.2 from the last verified Linux release. Four worker tests and strict all-target Clippy passed. One real Linux KVM guest ran the packaged-version Claude 2.1.332 executable with synthetic loopback, reported the exact approved read and both managed denials, observed no denied canary, and reaped in 46.80 ms. The check took 8.82 seconds overall. The runtime remained signed out. The verified manifest `target/claude-managed-read-integration.33eakHr1/kvm-guest-evidence.sha256` has SHA-256 `e49d046d1ea7c428b5138a05a341a4afab5a65ddfa7b035087c3c6b1d0a4281b`. This was a focused guest test with newly built binaries. It leaves installed two-host qualification for the next signed source and does not authorize employer credentials.
 
@@ -555,7 +764,7 @@ The authenticated `ab56d636` and `e31aff5e` ordinary Linux package manifests mat
 
 ## Volatile snapshot reviewer transport prototype
 
-The private Rust snapshot workflow captures the committed SQLite image without creating a plaintext file. It checks independently pinned, distinct local socket peers before sending the exact in-memory image. The reviewer validates the committed image and Director origin before issuing the existing signature, which the producer verifies against its separately pinned public key. Rust 1.96.0 Linux passed all 18 focused snapshot tests and strict Clippy. Real kernel checks denied same and wrong UIDs in both tested namespaces. A separate fixture verified the exact signed frame through a local socket. The available nested namespace maps one UID, so the positive exchange between two distinct service UIDs remains unverified. macOS and the authenticated review-to-encryption seam are open. The private patch at `/tmp/area51-volatile-reviewer.mDopP7na/volatile-reviewer-prototype.patch` has SHA-256 `0a6d12a805ce7f6504567782a0ab8f8fcc7237438bca0ea4b1249f5758cbc5bc`. No product path changed.
+The private Rust snapshot workflow captures the committed SQLite image without creating a plaintext file. It checks independently pinned, distinct local socket peers before sending the exact in-memory image. The reviewer validates the committed image and Director origin before issuing the existing signature, which the producer verifies against its separately pinned public key. Rust 1.96.0 Linux passed all 18 focused snapshot tests and strict Clippy. Real kernel checks denied same and wrong UIDs in both tested namespaces. A separate fixture verified the exact signed frame through a local socket. The available nested namespace maps one UID, so the positive exchange between two distinct service UIDs remains unverified. macOS and the authenticated review-to-encryption seam are open. The private patch in the local evidence bundle has SHA-256 `0a6d12a805ce7f6504567782a0ab8f8fcc7237438bca0ea4b1249f5758cbc5bc`. No product path changed.
 
 Source `b978d68bd4ce32738253daea9d4f22f95c77c9351d8fd90e838f1d5cb27919c7` integrates the synthetic capture and independent reviewer CLI commands with the ordinary v1 AEAD sealer. The reviewer must prove possession of the independently selected signing key over a fresh challenge before the producer opens SQLite or sends the image. Linux verified the exact encrypted mission and Archive recovery, refused live use of the recovered directory, and withheld both output files for tampered proofs and forged or crossed final signatures. The existing key-first writer can leave an unused recovery key when ciphertext publication fails. All 22 focused Linux snapshot tests passed with Rust 1.96.0, rusqlite 0.43.0 and socket2 0.6.5. Formatting and strict all-target Clippy passed. The manifest is `target/volatile-sealed-integration.kQ4vvYeK/evidence.sha256`, SHA-256 `138e6babcbcb545d36bc37e200077330e36c8dc1db9f08891b452e8f18d7881b`. The exact signed round trip used a test transport following separately exercised kernel-peer denials. A complete exchange between independently provisioned UIDs and operational retention remain open.
 
@@ -603,7 +812,7 @@ The exact source transfer SHA-256 is `7726465d2988129998b136d762ec4dec486da742e3
 
 The `d6e926fe` Linux queue exited before building when its `58813643` predecessor failed. The waiting Mac launcher was then terminated before starting a build. Fixture-corrected source `d8adcbf82d5ed512c534613c464385a59f2f5b3868ec63fcb72aeeda600519a1` reproduced its inventory after extraction. Its transfer SHA-256 is `9f20f7153927d594784fb0ba31347bc0f759cc449479a92293030d210fb1a3c7`. Linux started the installed qualification and macOS queued the same source behind the still-running `97ea3cf3` smoke. The source difference is limited to the handoff test fixture.
 
-A separate fresh Linux installation of the digest-pinned `d8adcbf8` archive, SHA-256 `1c7ede1e133c1a55b42485f4f587d4bfb35e12ae83ab7452e8f4155999029ddb`, passed all three real managed preflights. It reported libkrun 1.19.8, libkrunfw 5.6.2 and policy 11, rejected an unsupported profile, and uninstalled the temporary binaries. The private logs remain in `/tmp/a51-managed-doctor.fP36ub`.
+A separate fresh Linux installation of the digest-pinned `d8adcbf8` archive, SHA-256 `1c7ede1e133c1a55b42485f4f587d4bfb35e12ae83ab7452e8f4155999029ddb`, passed all three real managed preflights. It reported libkrun 1.19.8, libkrunfw 5.6.2 and policy 11, rejected an unsupported profile, and uninstalled the temporary binaries. The private logs remain in the local evidence bundle.
 
 The full signed `d8adcbf8` Linux package passed 206 release tests with one opt-in measurement ignored and the installed smoke in 343.89 seconds, phase `complete`, exit 0. The installed fixture passed all three diagnostic preflights, rejected the fresh wrong reviewer key and confirmed no signature appeared, and rejected modified Codex and Assembly payloads. The retained archive and handoff verified before completion.
 
@@ -1967,7 +2176,7 @@ Both runs exited zero. In both installed three-Cell Programs, the Invert worker 
 
 On `6962a332`, a focused synthetic regression reserved an inference request whose named source came from a sealed checkpoint, then revoked the producing execution while the receiving execution remained active. The pre-HTTP journal check still accepted the pending request. The successor checks the active recipient and exact checkpoint-origin authority again at dispatch. The recorded request, unconfirmed token allowance and named-source receipt remain linked and unchanged when dispatch is denied.
 
-The pinned Rust 1.96.0 Linux release checks passed four checkpoint and 17 inference ledger tests on source `e335c946e7128749ca4c83d20a4708554d4cf120a43798f3bb47531260ea093e`. The regression exercised the ordinary dispatch guard with synthetic records and sent no request. Its evidence manifest is `target/checkpoint-dispatch-integrated.f3jjDJ/evidence.sha256`, SHA-256 `cead9f917e4358b859de361f000342aef59f2130d115c46a8a657638d745a43c`. This is a successor source check. The retained signed paired release keeps its original source and evidence.
+The pinned Rust 1.96.0 Linux release checks passed four checkpoint and 17 inference ledger tests on source `e335c946e7128749ca4c83d20a4708554d4cf120a43798f3bb47531260ea093e`. The regression exercised the ordinary dispatch guard with synthetic records and sent no request. Its retained evidence manifest has SHA-256 `cead9f917e4358b859de361f000342aef59f2130d115c46a8a657638d745a43c`. This is a successor source check. The retained signed paired release keeps its original source and evidence.
 
 ## Managed checkpoint recovery
 
@@ -2709,7 +2918,7 @@ The joined source inventory is `dfcedebc32dc2f6fee55d1d27097114d31c8e7c38a83c714
 - The authenticated Director browser links an exact verified published artifact with its provenance and Cell restrictions. It renders printable text safely and represents other bytes in Base64. The test checks forged selectors, crossed sessions, mutation, Director replacement and unchanged ledger bytes.
 - The read-only Program projection reports held, recoverable and retained worker capacity, configured guest RAM and durable inference usage. The smoke observes a live lease, an abandoned recoverable lease and capacity release after recovery. It makes no claim about total host memory consumption.
 
-Linux recorded all three new installed assertions and completed the full smoke in 194.78 seconds with exit status zero. Its package SHA-256 was `62b2e134373a3186c210df8d4b6d51ebf39dd91998abb9f3b67b625fde68a6d3` (401,047,618 bytes). Apple silicon built the same source and passed 106 release tests. Its package SHA-256 was `bad4caea03654cd5fa0b18dcb680c973dd28fcf31a431956b6e3afe6beec35fd` (425,358,073 bytes). Its installed smoke passed the browser artifact assertion, then exited 1 after 429.07 seconds when SQLite refused `/tmp/a51-snapshot-review-*/snapshot.sqlite3`. Signed review now canonicalizes the private temporary directory before creating and opening the copy, preserving SQLite's `NOFOLLOW` flag. Both hosts require a rerun from that corrected source.
+Linux recorded all three new installed assertions and completed the full smoke in 194.78 seconds with exit status zero. Its package SHA-256 was `62b2e134373a3186c210df8d4b6d51ebf39dd91998abb9f3b67b625fde68a6d3` (401,047,618 bytes). Apple silicon built the same source and passed 106 release tests. Its package SHA-256 was `bad4caea03654cd5fa0b18dcb680c973dd28fcf31a431956b6e3afe6beec35fd` (425,358,073 bytes). Its installed smoke passed the browser artifact assertion, then exited 1 after 429.07 seconds when SQLite refused the temporary database path. Signed review now canonicalizes the private temporary directory before creating and opening the copy, preserving SQLite's `NOFOLLOW` flag. Both hosts require a rerun from that corrected source.
 
 The corrected Apple-silicon build at `a5cfa11dd6df85ae4fa3515050a9eec490eba7a3580386f102bbf8f6713def37` signed and verified a separate fresh synthetic snapshot and returned its exact expected Program record. This direct check exercised the signed-copy open that failed in the installed run. It used the corrected built binary, an ephemeral reviewer key and a private synthetic database. No VM or account access was needed. The corrected full installed runs continue under `target/parallel-snapshot-retry-*`.
 
@@ -2996,13 +3205,13 @@ The combined Linux package `4daa0150733b4f086b323492a2dbe9aca7e18e71d036dd2c639c
 
 Private source `f773e30508f13f491d74d79f136164d6e570cbabd2f2091bde78c8804a7260e3` wraps a verified signed snapshot with the existing AWS-LC 1.19.0 AES-256-GCM implementation and zeroize 1.9.2. Each seal generates a fresh key in a separate destination. Review authenticates the exact independently retained ciphertext digest, the encryption and the trusted reviewer before parsing SQLite. Recovery uses the existing inert review and export paths.
 
-All 177 Rust tests, strict Clippy, formatting, the Linux host build and the standalone CLI fixture passed. The successful fixture recovered exact knowledge after the loose snapshot and receipt were removed. An older authentic backup under a different expected digest was denied with no standard output or recovery destination. The focused tests also checked wrong key and reviewer, changed ciphertext, malformed lengths, input file types and no-overwrite behavior. Logs are `/tmp/area51-encrypted-snapshot-{focused,full,cli-smoke}.log`. Installed hardware verification is pending. The source snapshot is plaintext and its custody and retention remain a Director responsibility.
+All 177 Rust tests, strict Clippy, formatting, the Linux host build and the standalone CLI fixture passed. The successful fixture recovered exact knowledge after the loose snapshot and receipt were removed. An older authentic backup under a different expected digest was denied with no standard output or recovery destination. The focused tests also checked wrong key and reviewer, changed ciphertext, malformed lengths, input file types and no-overwrite behavior. Logs are retained locally. Installed hardware verification is pending. The source snapshot is plaintext and its custody and retention remain a Director responsibility.
 
 Both installed runs of corrected source `c7db8187b08f0ebac621afb8d844ceb3d6d03d8fd7d3a308dc573b60db7e71a5` reached the encrypted fixture and verified exact portable recovery and rejection of an authentic older backup under the newer retained digest. The Linux full smoke passed. The Mac full smoke continues after the successful encrypted recovery check. [Corrected package evidence](#source-inventory-rejects-patch-backups)
 
-On Linux, the signed `63286250` installation denied recovery of the retained synthetic portable ciphertext when the separately selected key was absent. The correct ciphertext and reviewer pins were used in both attempts. The first attempt emitted no standard output, created no export and left the ciphertext unchanged. After supplying the separate synthetic key, recovery matched all three independent witness digests and produced an owner-only directory and files. Admission rejected that directory as uninitialized. The executable matched the bytes in the verified package archive. The disposable export was removed. Evidence is in `target/mvp07-key-handoff.qPhRYy/evidence.sha256`, SHA-256 `77333111566f16b496fa07f4cb6d61618584605f75b972e0c9e75fddf211b0dd`. This test used separate directories under one synthetic operator identity. Independent protected custodians, retention policy and mutable production restoration remain open.
+On Linux, the signed `63286250` installation denied recovery of the retained synthetic portable ciphertext when the separately selected key was absent. The correct ciphertext and reviewer pins were used in both attempts. The first attempt emitted no standard output, created no export and left the ciphertext unchanged. After supplying the separate synthetic key, recovery matched all three independent witness digests and produced an owner-only directory and files. Admission rejected that directory as uninitialized. The executable matched the bytes in the verified package archive. The disposable export was removed. Evidence is in the local evidence bundle, SHA-256 `77333111566f16b496fa07f4cb6d61618584605f75b972e0c9e75fddf211b0dd`. This test used separate directories under one synthetic operator identity. Independent protected custodians, retention policy and mutable production restoration remain open.
 
-The repository recovery selector also passed 12 snapshot and three artifact settlement tests, formatting and warnings-denied all-target Clippy on Linux with Rust 1.96.0. An actual CLI test used the account-free Three Locks Rules artifact already produced by an isolated Linux KVM worker. Unsigned recovery was denied before output. After snapshot signing and sealing, the CLI recovered `src/rules.rs@2` with the exact known artifact digest and the Rules Cell restriction and recorded the base and capsule digests. Live admission denied the exported directory. The CLI was built from the corrected source for this test. The recovered files, temporary snapshot and test keys were removed. Evidence is in `target/snapshot-repository-integrated.KqNonZ/evidence.sha256`, SHA-256 `6f17df4fb59bf69c1dc8a058ceef95e1109f3fe3acc1e9bd4384561688e332a4`.
+The repository recovery selector also passed 12 snapshot and three artifact settlement tests, formatting and warnings-denied all-target Clippy on Linux with Rust 1.96.0. An actual CLI test used the account-free Three Locks Rules artifact already produced by an isolated Linux KVM worker. Unsigned recovery was denied before output. After snapshot signing and sealing, the CLI recovered `src/rules.rs@2` with the exact known artifact digest and the Rules Cell restriction and recorded the base and capsule digests. Live admission denied the exported directory. The CLI was built from the corrected source for this test. The recovered files, temporary snapshot and test keys were removed. Evidence is in the local evidence bundle, SHA-256 `6f17df4fb59bf69c1dc8a058ceef95e1109f3fe3acc1e9bd4384561688e332a4`.
 
 ## Installed Codex inference reservation outage fixture
 
@@ -3030,7 +3239,7 @@ The corrected cumulative source `c7db8187b08f0ebac621afb8d844ceb3d6d03d8fd7d3a30
 
 Frozen source `ac0fe7291c6fe0d22d91eda9e043a941e42b2da1b308236b9873df485bc2bd66` acquires a shared lease on the installation parent before reading verified payload paths. Managed runtime and worker objects retain the lease through normal reap and cleanup. The existing signed activator uses the exclusive side of that lock. Raw fixture paths have their existing behavior.
 
-All 179 Rust tests and the Linux build passed on the private source. Deterministic tests checked two readers excluding an exclusive writer and detected replaced parent and prefix directories. A bootless Linux CLI probe used a private synthetic prefix to confirm that a held exclusive lock denies Assignment preview before reading an absent manifest. After release, the same preview succeeded with the valid manifest. Evidence is in `/tmp/area51-installed-generation-bootless.sh` and the local staged verification logs. Full installed Linux qualification is running under `target/parallel-installed-generation-linux-evidence`.
+All 179 Rust tests and the Linux build passed on the private source. Deterministic tests checked two readers excluding an exclusive writer and detected replaced parent and prefix directories. A bootless Linux CLI probe used a private synthetic prefix to confirm that a held exclusive lock denies Assignment preview before reading an absent manifest. After release, the same preview succeeded with the valid manifest. Evidence is in the local evidence bundle and the local staged verification logs. Full installed Linux qualification is running under the local evidence bundle.
 
 The full installed Linux package `1befee6ea6323d96ad894e5eb9ae9ba19d503d7d51efb7d8a0efae2008469326` (403,151,367 bytes) passed all 179 release tests and smoke in 279.93 seconds, with phase `complete` and exit zero. This covers the tested signed install and update workflows alongside managed execution. The separate bootless test remains the deterministic contention evidence. The source still carries the earlier Bash incompatibility. The next combined source incorporates its verified fix before Apple-silicon qualification.
 
@@ -3236,7 +3445,7 @@ The local regression first observes working broker traffic, then injects a synth
 
 The source fingerprint now includes both documented standalone verification scripts, `ops/smoke-inference.sh` and `ops/smoke-contractor.sh`. The inventory requires explicitly listed inputs to be regular files and requires the `src` root to be a directory. The package smoke edits, removes, and replaces each standalone script with a directory in a disposable tree. An edit must change the fingerprint. An omission or type substitution must fail without emitting a fingerprint. Restoring the exact bytes must restore the reviewed digest.
 
-Shell syntax checks and the exact smoke assertions passed against source `b72df38c89bb3a30627fc8cdef6b7699ebb6e79c5bfceedb8055f1b72b1aa05d`. The previous frozen source accepted a modified inference script and an omitted Contractor script under its original digest, and returned a fingerprint when a directory replaced an explicitly listed script. The new inventory also rejected a regular file substituted for `src`. The installed run is pending. Raw local evidence is in `target/source-id-standalone-smokes.hAkjQH` and `target/source-id-standalone-smokes.1UZxCm`.
+Shell syntax checks and the exact smoke assertions passed against source `b72df38c89bb3a30627fc8cdef6b7699ebb6e79c5bfceedb8055f1b72b1aa05d`. The previous frozen source accepted a modified inference script and an omitted Contractor script under its original digest, and returned a fingerprint when a directory replaced an explicitly listed script. The new inventory also rejected a regular file substituted for `src`. The installed run is pending. Raw local evidence is in the local evidence bundle.
 
 ## Linux Native helper wall limit
 
@@ -3250,7 +3459,7 @@ The corrected fixture exited zero. The real helper self-terminated with `SIGALRM
 
 `area51 auth registration` reads the selected profile through the existing read-only profile lock and displays the account fingerprint already used by exact inference reviews. It makes no provider request and opens no credential store. The operator confirms the actual managed workspace through its browser authorization and administrator controls. OpenAI documents that different workspace registrations can share a subject and returning authorization stays bound to its issued client. [OpenAI registration and sign-in](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) · [Workspace policy](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites)
 
-The offline CLI rehearsal loaded two synthetic accounts with the same subject and different issued clients. The command returned different fingerprints, each equal to its exact inference preview's account field. It rejected a missing profile without creating a lock, preserved both profile files and their lock byte for byte, and left zero inference approvals or request reservations. The updated standalone inference smoke checks the comparison as well. Local CLI build, formatting, shell syntax and strict Clippy passed. Raw evidence is in `target/managed-registration-offline.s5RwD3`. Live managed-workspace enrollment remains pending separate authorization.
+The offline CLI rehearsal loaded two synthetic accounts with the same subject and different issued clients. The command returned different fingerprints, each equal to its exact inference preview's account field. It rejected a missing profile without creating a lock, preserved both profile files and their lock byte for byte, and left zero inference approvals or request reservations. The updated standalone inference smoke checks the comparison as well. Local CLI build, formatting, shell syntax and strict Clippy passed. Raw evidence is in the local evidence bundle. Live managed-workspace enrollment remains pending separate authorization.
 
 Managed Native and Codex preview and approval now also use the read-only registration path. Dispatch remains the only branch receiving a credential loader and taking the global credential lock. Linux passed 199 workspace tests with one opt-in check skipped and strict Clippy. Source `19f21208eceeebd99d231e0e8f662bddaadd4657db8227a4e285cb53b8c68322` adds an installed smoke case that compares the two same-subject registrations in both managed reviews, refuses crossed approval, checks unchanged usage and requires no worker provisioning. Its full Linux qualification is queued.
 
@@ -3790,3 +3999,139 @@ is not a defense against the trusted host or its backups.
 The exact tested binary is staged on the Mac at
 `~/code/area51/target/claude-work-retained/area51`. The live test
 profile is under `~/.area51-retained-claude-work`.
+
+### Signed-out shared OCI Claude Contractor
+
+The installed signed-out Claude Code 2.1.332 synthetic smoke passed
+on x86-64 Linux KVM and Apple silicon. The read-only backing was
+acknowledged before capsule delivery, one worker-originated checksum
+was applied through the authenticated environment ledger, and the
+same Claude turn received the receipt. An altered review, unapproved
+launch, wrong brief, crossed Cell, and a revoked catalog entry each
+failed before boot. No external inference request, account credential,
+or broker socket was retained. The accepted output was fixed inert
+synthetic text. This does not qualify live Claude inference, a generic
+MCP server, tool installation or Contractor resume. Package pins and
+hardware samples are retained with the synthetic run records.
+
+### Paired Contractor OCI and private Director approval
+
+Installed Linux x86-64 and Apple-silicon packages verified the
+signed-out Codex 0.173.0 read-only OCI mount and same-turn checksum.
+The ordinary non-OCI regression had no mount record and produced the
+same fixed artifact. The fixture rejected unapproved, crossed-Cell,
+changed, missing-backing and revoked invocations before launch. The
+Claude OCI console smoke passed on both hosts with umask 022 and with
+private review bytes withheld from the local model fixture. It
+confirmed that approval does not boot an execution and that run
+completion notifies the Director without revealing its captured output.
+Neither smoke qualifies external inference, package installation or
+Contractor checkpoint/resume.
+
+### Shared Native static-analysis acceptance
+
+The Linux x86-64 KVM fixture used a reviewed, read-only OCI image
+containing the pinned radare2 and r2ghidra 6.2.6 profile. Worker-led
+activation, unapproved tool-call denials, crossed-Cell and
+mismatched opaque grants, spec-only release, independent replacement
+builds and positive and negative Assembly checks were exercised.
+The Director console used a scripted local model to traverse the
+same approval path. The ledger recorded opaque disclosure only to
+the two Research executions, with zero disclosures to Implementation.
+This is fixed synthetic static analysis, not arbitrary package
+installation, native session resume, or permission to analyze a private
+input.
+
+The separate metadata and import profiles passed on installed Linux
+KVM with distinct Assignment approvals and exact reviewed query
+proofs. The previous main-decompilation workflow and the paired
+Apple Native checksum smoke also passed. The Director fixture
+observed the denial of an incorrect Assembly approval/draft pair
+when approvals completed out of order. Its retry matched nonces and
+verified both the correct transcript and deliberate mismatch. No
+authority was broadened to make the test pass.
+
+### Shared Native catalog suggestions are not grants
+
+Installed synthetic workers on Linux x86-64 and Apple silicon recorded
+one unlisted formatter request, then separately activated their exact
+approved checksum and produced a quarantined patch in the same run.
+The suggestion never appeared as an activation record. The Director
+could inspect it privately, including with an execution filter in the
+installed Linux terminal. Tests reject crossed scope, unacknowledged
+or stopped runs, changed justification, and URL-shaped capability
+keys. Replaying the same request is idempotent.
+
+The hardware trials used pinned loopback model fixtures. They do not
+qualify a live account, external Contractor suggestions, arbitrary tool
+installation or publication.
+
+### Shared Native dynamic invocation
+
+Installed Linux x86-64 package
+a7a82c9438049571dccf69fab8765e5d0398565df31319c93721d467901d69ef
+passed the real KVM synthetic invocation smoke with libkrun 1.19.8
+and firmware 5.6.2. It returned exit 77 and exact binary stdout
+ff0007 plus the expected stderr to the separate Director result
+command. A different reviewed probe returned the two-second deadline
+rejection. Changed stdin did not match the approval, replay did not
+boot a worker, and revocation denied the unused approval before boot.
+The ledger contained two private invocation records, zero inference
+requests and zero published artifacts. Neither execution log contained
+the private stderr. This verifies the shared base-image invocation,
+not package installation, account use or any private workload.
+
+### Disposable offline package preparation
+
+The installed Linux x86-64 preparation smoke used one inert local
+Debian archive and a separately approved offline base. An altered
+review was denied before boot. The single-purpose KVM provisioner
+completed, unmounted and was reaped before the host quarantined a
+read-only disk copy. The copied disk had a new exact digest, the
+parent digest was unchanged, and there were no Assignment executions,
+inference requests or artifacts. The receipt did not authorize launch.
+This confirms preparation for the synthetic fixture, not catalog
+admission, arbitrary packages, or package-derived worker execution.
+
+### Native admission of a package-derived base
+
+Installed Linux package
+9b23998641a199203699e41d2a2a80e05d9124ad4f1846f003d8ceac78f3cd87
+passed the differential KVM smoke. The same reviewed synthetic
+invocation saw no package marker on the original disk and read the
+exact marker on the newly approved derivative. It verified that
+the mounted root was read-only and that reopening the marker for
+writing failed. A sibling Cell, expiry past the parent, use before
+catalog approval and use after parent revocation were rejected.
+The revoked case started no VM and there was no inference. This
+is first-launch evidence for an offline Linux Native derivative,
+not proof of cutover, signed acquisition, or Contractor support.
+
+### Worker cutover and signed packages
+
+On real Linux KVM, a scripted local worker staged and triggered the
+approved package-derived target under the same Assignment. The
+ledger matched the derived disk digest, ensured predecessor reap
+before successor admission, and restored the exact checkpoint. A
+revoked-target run booted no successor and preserved a private 0600
+export. On a subsequent installed build, APT 2.8.4 resolved signed
+Debian hello 2.10-5. An unsupported package name failed the exact
+allowlist, and changing to offline-only disabled further acquisition.
+The cached archive then produced a separately approved disk, the
+Native worker verified the installed ELF, and revoking the scoped
+acquisition policy prevented new launch. Neither test claimed
+Contractor or Apple-silicon package qualification.
+
+### Director package preparation and clean-room handoff
+
+The installed Linux KVM packaged clean-room smoke used a scripted
+local Director model to propose the exact package preview. The
+package recipe canary stayed out of the model context. Preparation
+and catalog admission had separate private reviews and local human
+confirmations. Preparation did not start any Assignment. The
+Research worker's environment request bound the resulting disk,
+then used the approved static ELF analyzer. Implementation's grant
+contained only the reviewed spec revision, never the reference ELF.
+Independent Assembly accepted the conforming replacement and
+rejected the deliberate mismatch. This is end-to-end scripted
+Director evidence, not full autonomy from a general local model.

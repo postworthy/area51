@@ -38,8 +38,57 @@ pub(crate) const fn guest_memory_mib(expanded: bool) -> u32 {
         MEMORY_MIB
     }
 }
-pub(crate) const MAX_COMPILER_BYTES: u64 = 768 * 1024 * 1024;
+pub(crate) const MAX_COMPILER_BYTES: u64 =
+    if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        // The pinned aarch64-musl Rust/Cargo overlay measured 808,714,249
+        // bytes on Apple silicon. Leave 8 MiB beyond the x86_64 cap without
+        // changing the signed overlay, guest RAM or sampled VMM RSS limit.
+        776 * 1024 * 1024
+    } else {
+        768 * 1024 * 1024
+    };
+pub(crate) const MAX_ASSEMBLY_PYTHON_BYTES: u64 = 64 * 1024 * 1024;
 pub(crate) const MAX_COMPILER_ENTRIES: usize = 128;
+
+pub(crate) struct CompilerByteBudget {
+    core: u64,
+    python: u64,
+}
+
+impl CompilerByteBudget {
+    pub(crate) fn new() -> Self {
+        Self {
+            core: MAX_COMPILER_BYTES,
+            python: MAX_ASSEMBLY_PYTHON_BYTES,
+        }
+    }
+
+    /// This allowance only applies under the exact optional interpreter
+    /// subtree. It cannot be used to expand the ordinary Rust/Cargo overlay.
+    pub(crate) fn remaining(&mut self, relative: &Path) -> &mut u64 {
+        if relative.starts_with("compiler/python") {
+            &mut self.python
+        } else {
+            &mut self.core
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn compiler_python_budget_cannot_expand_the_core_overlay() {
+    let mut budget = CompilerByteBudget::new();
+    *budget.remaining(Path::new("compiler/bin/rustc")) = 0;
+    assert_eq!(
+        *budget.remaining(Path::new("compiler/python/bin/python3.13")),
+        MAX_ASSEMBLY_PYTHON_BYTES
+    );
+    assert_eq!(
+        *budget.remaining(Path::new("compiler/python-extra/binary")),
+        0
+    );
+    assert_eq!(*budget.remaining(Path::new("lib/loader")), 0);
+}
 pub const CODEX_VERSION: &str = "0.173.0";
 pub(crate) const MAX_CODEX_BYTES: u64 = 360 * 1024 * 1024;
 
@@ -53,6 +102,13 @@ pub struct GuestFiles<'a> {
     pub(crate) operator_terminal: Option<libc::c_int>,
     pub(crate) claude_callback_fd: Option<libc::c_int>,
     pub(crate) claude_disk: Option<&'a File>,
+    pub(crate) oci_probe_disk: Option<&'a File>,
+    pub(crate) oci_provisioned: bool,
+    pub(crate) oci_package_builder: bool,
+    pub(crate) oci_claude_fixture: bool,
+    pub(crate) retained_claude_oci: bool,
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    pub(crate) oci_catalog_pin: Option<OciDiskPin>,
     pub(crate) attended_claude_org: Option<&'a str>,
     pub(crate) claude_preflight: Option<ClaudePreflightFiles<'a>>,
     #[cfg(target_os = "linux")]
@@ -72,6 +128,13 @@ impl GuestFiles<'_> {
         operator_terminal: None,
         claude_callback_fd: None,
         claude_disk: None,
+        oci_probe_disk: None,
+        oci_provisioned: false,
+        oci_package_builder: false,
+        oci_claude_fixture: false,
+        retained_claude_oci: false,
+        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+        oci_catalog_pin: None,
         attended_claude_org: None,
         claude_preflight: None,
         #[cfg(target_os = "linux")]
@@ -132,6 +195,8 @@ struct GuestChannels {
     operator_terminal: Option<libc::c_int>,
     claude_callback_fd: Option<libc::c_int>,
     claude_disk_fd: Option<libc::c_int>,
+    oci_probe_disk_fd: Option<libc::c_int>,
+    oci_package_builder: bool,
 }
 
 pub fn run(
@@ -143,7 +208,7 @@ pub fn run(
     run_with_transport(library, socket, worker, files, None)
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", all(target_os = "macos", target_arch = "aarch64")))]
 pub(crate) fn run_inherited_broker(
     library: &Path,
     worker: &Path,
@@ -179,8 +244,8 @@ fn run_with_transport(
         if !fs::symlink_metadata(path)?.is_dir() {
             return Err("compiler root must be a directory".into());
         }
-        let mut remaining = MAX_COMPILER_BYTES;
-        read_compiler(path, path, &mut overlay, &mut remaining)?;
+        let mut budget = CompilerByteBudget::new();
+        read_compiler(path, path, &mut overlay, &mut budget)?;
         if let Some(expected) = files.compiler_digest {
             let actual = compiler_inventory_digest(
                 overlay
@@ -303,6 +368,114 @@ fn run_with_transport(
         }
     }
     let expanded = !overlay.is_empty();
+    if files.oci_package_builder
+        && (!cfg!(all(target_os = "linux", target_arch = "x86_64"))
+            || files.oci_probe_disk.is_none()
+            || !files.oci_provisioned
+            || expanded
+            || broker_fd.is_none()
+            || socket.is_some()
+            || files.claude_disk.is_some()
+            || files.operator_terminal.is_some()
+            || files.claude_callback_fd.is_some())
+    {
+        return Err("package provisioning requires one exclusive managed raw disk copy".into());
+    }
+    let codex_oci = (files.codex.is_some() ^ files.imported_codex.is_some())
+        && files.compiler.is_none()
+        && files.imported_claude.is_none()
+        && files.claude_preflight.is_none()
+        && !files.oci_provisioned;
+    #[cfg(target_os = "linux")]
+    let codex_oci =
+        codex_oci && files.managed_claude_binary.is_none() && !files.managed_claude_terminal;
+    let claude_oci = files.oci_claude_fixture
+        && files.oci_probe_disk.is_some()
+        && files.imported_claude.is_some()
+        && !files.imported_claude_login_fixture
+        && !files.oci_provisioned
+        && files.operator_terminal.is_none()
+        && files.claude_callback_fd.is_none()
+        && files.attended_claude_org.is_none()
+        && files.claude_disk.is_none()
+        && files.compiler.is_none()
+        && files.codex.is_none()
+        && files.imported_codex.is_none()
+        && files.claude_preflight.is_none()
+        && socket.is_none();
+    #[cfg(target_os = "linux")]
+    let claude_oci =
+        claude_oci && files.managed_claude_binary.is_none() && !files.managed_claude_terminal;
+    if files.oci_claude_fixture && !claude_oci {
+        return Err("Claude OCI requires an isolated signed-out fixture".into());
+    }
+    // Only this distinct helper mode may combine the pinned RO OCI disk and
+    // the CLI's private RW profile. The block devices are attached in that
+    // order by role below: profile first, then read-only OCI.
+    let retained_oci = files.retained_claude_oci
+        && files.oci_probe_disk.is_some()
+        && files.claude_disk.is_some()
+        && files.imported_claude.is_some()
+        && files.attended_claude_org.is_some()
+        && files.operator_terminal.is_some()
+        && files.claude_callback_fd.is_some()
+        && files.compiler.is_none()
+        && files.codex.is_none()
+        && files.imported_codex.is_none()
+        && files.claude_preflight.is_none()
+        && !files.imported_claude_login_fixture
+        && !files.oci_provisioned
+        && !files.oci_package_builder
+        && !files.oci_claude_fixture
+        && broker_fd.is_some()
+        && socket.is_none();
+    #[cfg(target_os = "linux")]
+    let retained_oci =
+        retained_oci && files.managed_claude_binary.is_none() && !files.managed_claude_terminal;
+    if files.retained_claude_oci && !retained_oci {
+        return Err(
+            "retained Claude OCI requires its paired profile and pinned read-only backing".into(),
+        );
+    }
+    if let Some(disk) = files.oci_probe_disk {
+        if broker_fd.is_none()
+            || (expanded && !(codex_oci || claude_oci || retained_oci))
+            || (files.claude_disk.is_some() && !retained_oci)
+        {
+            return Err("OCI backing requires the exclusive managed synthetic disk profile".into());
+        }
+        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+        {
+            if (expanded && !(claude_oci || codex_oci || retained_oci))
+                || socket.is_some()
+                || ((claude_oci || codex_oci || retained_oci) && files.oci_catalog_pin.is_none())
+            {
+                return Err(
+                    "Apple OCI qualification requires a standalone authenticated broker".into(),
+                );
+            }
+            check_oci_disk(
+                disk,
+                if files.oci_provisioned {
+                    OciDiskPin::apple_provisioner()?
+                } else {
+                    files
+                        .oci_catalog_pin
+                        .unwrap_or(OciDiskPin::apple_fixture()?)
+                },
+            )?;
+        }
+        #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+        {
+            let _ = disk;
+            if !cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+                return Err("OCI backing is unavailable on this platform".into());
+            }
+        }
+    }
+    if files.oci_provisioned && files.oci_probe_disk.is_none() {
+        return Err("expanded OCI provisioning requires its read-only backing disk".into());
+    }
     #[cfg(target_os = "linux")]
     if files.managed_claude_terminal {
         if expanded || broker_fd.is_none() || socket.is_some() {
@@ -336,6 +509,25 @@ fn run_with_transport(
             unsafe extern "C" fn(*mut u64, *mut u64, *mut usize) -> *mut c_char,
         > = firmware.get(b"krunfw_get_kernel")?;
         let lib = Library::new(library)?;
+        if (socket.is_none() && broker_fd.is_none())
+            || files.oci_probe_disk.is_some()
+            || files.claude_disk.is_some()
+        {
+            // The pinned version can be built without the block feature.
+            // Check it during bundle preflight and before creating a disk-backed VM.
+            type AddDisk3 = unsafe extern "C" fn(
+                Ctx,
+                *const c_char,
+                *const c_char,
+                u32,
+                bool,
+                bool,
+                u32,
+            ) -> Status;
+            let _ = lib.get::<AddDisk3>(b"krun_add_disk3").map_err(
+                |_| "pinned libkrun does not export krun_add_disk3; build it with block support",
+            )?;
+        }
         let create = lib.get::<unsafe extern "C" fn() -> Status>(b"krun_create_ctx")?;
         let free = lib.get::<unsafe extern "C" fn(Ctx) -> Status>(b"krun_free_ctx")?;
         let start = lib.get::<unsafe extern "C" fn(Ctx) -> Status>(b"krun_start_enter")?;
@@ -351,8 +543,10 @@ fn run_with_transport(
                 operator_terminal: files.operator_terminal,
                 claude_callback_fd: files.claude_callback_fd,
                 claude_disk_fd: files.claude_disk.map(std::os::fd::AsRawFd::as_raw_fd),
+                oci_probe_disk_fd: files.oci_probe_disk.map(AsRawFd::as_raw_fd),
+                oci_package_builder: files.oci_package_builder,
             },
-            expanded,
+            expanded || files.oci_provisioned,
         ) {
             check("krun_free_ctx", free(ctx))?;
             return Err(error);
@@ -410,6 +604,127 @@ pub(crate) fn claude_disk_descriptor_path(fd: libc::c_int) -> String {
     } else {
         format!("/proc/self/fd/{fd}")
     }
+}
+
+// Only for the fixed feasibility image. Replace this fixture pin with a
+// catalog-bound backing descriptor before admitting additional images.
+pub(crate) const OCI_PROBE_DISK_SHA256: &str =
+    "feaaa91010ec5c3ab1d8952cedeefa4be064ede40ddf42306a875082e61a4963";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct OciDiskPin {
+    pub(crate) bytes: u64,
+    pub(crate) sha256: [u8; 32],
+}
+
+impl OciDiskPin {
+    pub(crate) fn parse(bytes: u64, sha256: &str) -> Result<Self> {
+        const MIB: u64 = 1024 * 1024;
+        if !(128 * MIB..=768 * MIB).contains(&bytes)
+            || !bytes.is_multiple_of(MIB)
+            || !crate::package_release::valid_digest(sha256)
+        {
+            return Err("invalid verified OCI backing disk size or digest".into());
+        }
+        let mut result = [0u8; 32];
+        for (byte, pair) in result.iter_mut().zip(sha256.as_bytes().chunks_exact(2)) {
+            *byte = u8::from_str_radix(std::str::from_utf8(pair)?, 16)?;
+        }
+        Ok(Self {
+            bytes,
+            sha256: result,
+        })
+    }
+
+    pub(crate) fn fixture() -> Result<Self> {
+        Self::parse(160 * 1024 * 1024, OCI_PROBE_DISK_SHA256)
+    }
+
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    pub(crate) fn apple_fixture() -> Result<Self> {
+        // Qualification-only artifact. No catalog, user disk, or provider
+        // authorization is implied by this hardware probe pin.
+        Self::parse(
+            175 * 1024 * 1024,
+            "38578af4087e439e132ccc074f70c98f0cd108f7b85ad52c4048b25dfd73255a",
+        )
+    }
+
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    pub(crate) fn apple_provisioner() -> Result<Self> {
+        Self::parse(
+            192 * 1024 * 1024,
+            "f567f1fe0c7698c54c75088be42691d0aaf2ecff614d1379a14b248ef26488d3",
+        )
+    }
+}
+
+pub(crate) fn check_oci_disk(file: &File, pin: OciDiskPin) -> Result<()> {
+    check_oci_disk_access(file, pin, false)
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub(crate) fn check_package_disk_copy(file: &File, pin: OciDiskPin) -> Result<()> {
+    check_oci_disk_access(file, pin, true)
+}
+
+fn check_oci_disk_access(file: &File, pin: OciDiskPin, package_copy: bool) -> Result<()> {
+    let a = file.metadata()?;
+    // SAFETY: both calls only inspect this handle and the helper identity.
+    let flags = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETFL) };
+    if flags < 0
+        || flags & libc::O_ACCMODE
+            != if package_copy {
+                libc::O_RDWR
+            } else {
+                libc::O_RDONLY
+            }
+        || !a.is_file()
+        || a.uid() != unsafe { libc::geteuid() }
+        || a.nlink() != 1
+        || a.mode() & 0o7777 != if package_copy { 0o600 } else { 0o400 }
+        || a.len() != pin.bytes
+    {
+        return Err(if package_copy {
+            "package provisioning requires a private writable copy"
+        } else {
+            "OCI launch requires a private read-only backing disk"
+        }
+        .into());
+    }
+    let mut superblock_magic = [0; 2];
+    file.read_exact_at(&mut superblock_magic, 1080)?;
+    if superblock_magic != [0x53, 0xef] {
+        return Err("OCI backing disk is not ext4".into());
+    }
+    let mut hash = Sha256::new();
+    let mut buffer = [0; 64 * 1024];
+    for offset in (0..a.len()).step_by(buffer.len()) {
+        file.read_exact_at(&mut buffer, offset)?;
+        hash.update(buffer);
+    }
+    let b = file.metadata()?;
+    if (
+        a.len(),
+        a.nlink(),
+        a.mode(),
+        a.mtime(),
+        a.mtime_nsec(),
+        a.ctime(),
+        a.ctime_nsec(),
+    ) != (
+        b.len(),
+        b.nlink(),
+        b.mode(),
+        b.mtime(),
+        b.mtime_nsec(),
+        b.ctime(),
+        b.ctime_nsec(),
+    ) || <[u8; 32]>::from(hash.finalize()) != pin.sha256
+    {
+        return Err("OCI backing disk differs from the verified digest".into());
+    }
+    Ok(())
 }
 
 pub(crate) fn check_imported_codex_file(file: &File) -> Result<()> {
@@ -719,7 +1034,7 @@ fn read_compiler(
     root: &Path,
     directory: &Path,
     overlay: &mut Vec<OverlayEntry>,
-    remaining: &mut u64,
+    budget: &mut CompilerByteBudget,
 ) -> Result<()> {
     for entry in fs::read_dir(directory)? {
         let entry = entry?;
@@ -727,7 +1042,8 @@ fn read_compiler(
             return Err("compiler overlay exceeds its entry limit".into());
         }
         let path = entry.path();
-        let name = CString::new(path.strip_prefix(root)?.as_os_str().as_encoded_bytes())?;
+        let relative = path.strip_prefix(root)?;
+        let name = CString::new(relative.as_os_str().as_encoded_bytes())?;
         let metadata = fs::symlink_metadata(&path)?;
         if metadata.is_dir() {
             overlay.push(OverlayEntry {
@@ -735,7 +1051,7 @@ fn read_compiler(
                 mode: 0o040755,
                 bytes: None,
             });
-            read_compiler(root, &path, overlay, remaining)?;
+            read_compiler(root, &path, overlay, budget)?;
         } else if metadata.is_file() && metadata.nlink() == 1 {
             let mut bytes = Vec::new();
             use std::os::unix::fs::OpenOptionsExt;
@@ -747,6 +1063,7 @@ fn read_compiler(
             if !metadata.is_file() || metadata.nlink() != 1 || metadata.mode() & 0o7022 != 0 {
                 return Err("compiler overlay file changed type or permissions".into());
             }
+            let remaining = budget.remaining(relative);
             file.take(*remaining + 1).read_to_end(&mut bytes)?;
             *remaining = remaining
                 .checked_sub(bytes.len() as u64)
@@ -780,7 +1097,12 @@ unsafe fn configure(
     } else {
         ptr::null()
     };
-    let env = [c"HOME=/".as_ptr(), broker_env, ptr::null()];
+    let package_env = if channels.oci_package_builder {
+        c"AREA51_PACKAGE_BUILDER=1".as_ptr()
+    } else {
+        ptr::null()
+    };
+    let env = [c"HOME=/".as_ptr(), broker_env, package_env, ptr::null()];
     let argv = [ptr::null()];
 
     // SAFETY: the caller owns a live library and context. All non-null pointers
@@ -790,7 +1112,7 @@ unsafe fn configure(
             ($name:literal, ($($ty:ty),*) $(, $arg:expr)*) => {{
                 let symbol = lib.get::<unsafe extern "C" fn(Ctx, $($ty),*) -> Status>(
                     concat!($name, "\0").as_bytes()
-                )?;
+                ).map_err(|error| format!("pinned libkrun lacks {}: {error}", $name))?;
                 check($name, symbol(ctx $(, $arg)*))?;
             }};
         }
@@ -887,6 +1209,19 @@ unsafe fn configure(
                 path.as_ptr(),
                 0u32,
                 false,
+                false,
+                2u32
+            );
+        }
+        if let Some(fd) = channels.oci_probe_disk_fd {
+            let path = CString::new(claude_disk_descriptor_path(fd))?;
+            call!(
+                "krun_add_disk3",
+                (Char, Char, u32, bool, bool, u32),
+                c"area51-oci-base".as_ptr(),
+                path.as_ptr(),
+                0u32,
+                !channels.oci_package_builder,
                 false,
                 2u32
             );

@@ -14,9 +14,19 @@ pub(crate) enum Action {
     PreviewClaudeAssignment,
     ApproveClaudeAssignment,
     RunClaudeAssignment,
+    PreviewClaudeTool,
+    ApproveClaudeTool,
+    RunClaudeTool,
+    RevokeClaudeTool,
     Preview,
     Approve,
     Run,
+    OciPreview,
+    OciApprove,
+    OciRun,
+    ClaudeOciPreview,
+    ClaudeOciApprove,
+    ClaudeOciRun,
     LiveDraft,
     LivePreview,
     LiveApprove,
@@ -76,9 +86,53 @@ pub(crate) const COMMANDS: &[Command] = &[
         "claude-assignment-run",
         "STATE ASSIGNMENT ORG_UUID REVIEW_SHA256"
     ),
+    command!(
+        PreviewClaudeTool,
+        "claude-tool-preview",
+        "STATE ASSIGNMENT ORG_UUID OCI_REVIEW_SHA256"
+    ),
+    command!(
+        ApproveClaudeTool,
+        "claude-tool-approve",
+        "STATE ASSIGNMENT ORG_UUID OCI_REVIEW_SHA256 REVIEW_FILE"
+    ),
+    command!(
+        RunClaudeTool,
+        "claude-tool-run",
+        "STATE ASSIGNMENT ORG_UUID OCI_REVIEW_SHA256 REVIEW_SHA256"
+    ),
+    command!(RevokeClaudeTool, "claude-tool-revoke", "STATE ASSIGNMENT"),
     command!(Preview, "preview", "STATE ASSIGNMENT"),
     command!(Approve, "approve", "STATE ASSIGNMENT REVIEWED_FILE"),
     command!(Run, "run", "STATE ASSIGNMENT"),
+    // Keep platform-specific examples visible to the build-time manual
+    // validator. The command dispatcher enforces the supported platforms.
+    command!(
+        OciPreview,
+        "oci-preview",
+        "STATE ASSIGNMENT OCI_REVIEW_SHA256"
+    ),
+    command!(
+        OciApprove,
+        "oci-approve",
+        "STATE ASSIGNMENT OCI_REVIEW_SHA256 EXACT_REVIEW"
+    ),
+    command!(OciRun, "oci-run", "STATE ASSIGNMENT OCI_REVIEW_SHA256"),
+    command!(
+        ClaudeOciPreview,
+        "claude-oci-preview",
+        "STATE ASSIGNMENT OCI_REVIEW_SHA256"
+    ),
+    command!(
+        ClaudeOciApprove,
+        "claude-oci-approve",
+        "STATE ASSIGNMENT OCI_REVIEW_SHA256 EXACT_REVIEW"
+    ),
+    command!(
+        ClaudeOciRun,
+        "claude-oci-run",
+        "STATE ASSIGNMENT OCI_REVIEW_SHA256"
+    ),
     command!(LiveDraft, "live-draft", ""),
     command!(
         LivePreview,

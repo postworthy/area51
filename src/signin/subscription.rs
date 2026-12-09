@@ -53,10 +53,7 @@ pub(crate) fn director_live(args: &[OsString]) -> Result<()> {
         state: Path::new(state),
         model: model.to_str().ok_or("invalid model")?,
         requests: requests.to_str().ok_or("invalid request limit")?.parse()?,
-        tokens: tokens
-            .to_str()
-            .ok_or("invalid confirmed token threshold")?
-            .parse()?,
+        tokens: crate::budget_policy::parse_live_tokens(tokens)?,
     };
     super::with_director_inference(
         Path::new(profiles),
@@ -103,10 +100,7 @@ pub(crate) fn director_review(approve: bool, args: &[OsString]) -> Result<()> {
         model.to_str().ok_or("invalid model")?,
         route.endpoint(),
         requests.to_str().ok_or("invalid request limit")?.parse()?,
-        tokens
-            .to_str()
-            .ok_or("invalid confirmed token threshold")?
-            .parse()?,
+        crate::budget_policy::parse_live_tokens(tokens)?,
     )?;
     let preview = approval.review()?;
     if let [file] = files {

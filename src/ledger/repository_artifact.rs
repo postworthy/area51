@@ -1,6 +1,6 @@
 //! Terminal settlement and exact artifact reads for repository Assignments.
 
-use area51::{agent::MAX_ARTIFACT_BYTES, repository_capsule::RepositoryCapsule};
+use area51::repository_capsule::RepositoryCapsule;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
 
@@ -29,6 +29,7 @@ impl Ledger {
         contents: Option<&[u8]>,
         publication_allowed: impl Fn() -> bool,
     ) -> Result<Outcome> {
+        approved.require_single_output()?;
         let mut tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -47,12 +48,25 @@ impl Ledger {
             && valid_replacement(&capsule, bytes)
             && run.acknowledged
             && super::repository::repository_publication_allowed(&tx, run.assignment)?
+            && super::repository_implementation::publication_allowed(
+                &tx,
+                run.assignment,
+                execution,
+                bytes,
+            )
+            .unwrap_or(false)
+            && super::repository_evidence::publication_allowed(&tx, execution, &scope, bytes)
+                .unwrap_or(false)
             && exact_source_receipts(&tx, execution, &capsule, &scope)?
             && publication_allowed()
         {
             let staged = tx.savepoint()?;
             let publication = store_artifact_bytes(&staged, execution, bytes);
-            let still_allowed = publication_allowed();
+            let still_allowed = publication_allowed()
+                && super::repository_evidence::publication_allowed(
+                    &staged, execution, &scope, bytes,
+                )
+                .unwrap_or(false);
             if deadline_passed(&staged, run.effective_expires_at)? {
                 staged.finish()?;
                 Outcome::Expired
@@ -107,6 +121,7 @@ pub(super) fn read_recorded_repository_artifact(
 ) -> Result<RepositoryArtifact> {
     let run = load_execution(connection, execution)?;
     let (capsule, scope) = repository_run_binding(connection, execution, run.assignment)?;
+    capsule.require_single_output()?;
     if run.outcome.as_deref() != Some("completed")
         || run.stop_requested
         || !run.acknowledged
@@ -120,7 +135,7 @@ pub(super) fn read_recorded_repository_artifact(
             "SELECT artifact.digest, object.contents FROM completed_artifacts AS artifact
              JOIN artifact_objects AS object USING (digest)
              WHERE artifact.execution = ?1 AND length(object.contents) BETWEEN 1 AND ?2",
-            params![execution, MAX_ARTIFACT_BYTES as i64],
+            params![execution, capsule.output().max_bytes() as i64],
             |row| Ok((row.get::<_, [u8; 32]>(0)?, row.get::<_, Vec<u8>>(1)?)),
         )
         .optional()?
@@ -161,7 +176,11 @@ fn require_live_catalog(connection: &Connection) -> Result<()> {
     Ok(())
 }
 
-fn finish_run(connection: &Connection, execution: i64, outcome: Outcome) -> Result<bool> {
+pub(super) fn finish_run(
+    connection: &Connection,
+    execution: i64,
+    outcome: Outcome,
+) -> Result<bool> {
     Ok(connection.execute(
         "UPDATE director_execution_runs SET outcome = ?2, finished_at = unixepoch()
          WHERE execution = ?1 AND outcome IS NULL",
@@ -169,7 +188,7 @@ fn finish_run(connection: &Connection, execution: i64, outcome: Outcome) -> Resu
     )? == 1)
 }
 
-fn repository_run_binding(
+pub(super) fn repository_run_binding(
     connection: &Connection,
     execution: i64,
     assignment: u32,
@@ -245,7 +264,7 @@ pub(super) fn exact_source_receipts(
 }
 
 fn valid_replacement(capsule: &RepositoryCapsule, contents: &[u8]) -> bool {
-    (1..=MAX_ARTIFACT_BYTES).contains(&contents.len())
+    (1..=capsule.output().max_bytes()).contains(&contents.len())
         && !contents.contains(&0)
         && std::str::from_utf8(contents).is_ok()
         && &<[u8; 32]>::from(Sha256::digest(contents)) != capsule.output().base_sha256()
@@ -348,6 +367,46 @@ mod tests {
             [artifact.digest],
         )?;
         assert!(ledger.repository_artifact(execution).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn enlarged_repository_artifact_settles_only_within_its_own_review() -> Result<()> {
+        let (root, mut ledger, director) = fixture()?;
+        let original = capsule("Exact output capacity")?;
+        let output = original.output();
+        let cap = area51::repository_capsule::DEFAULT_OUTPUT_BYTES;
+        let exact = RepositoryCapsule::new(
+            original.assignment(),
+            RepositoryOutput::with_max_bytes(
+                output.path().clone(),
+                output.revision(),
+                *output.base_sha256(),
+                cap,
+            )?,
+            original.inputs().to_vec(),
+            original.brief(),
+        )?;
+        ledger.approve_repository_assignment(director, RULES, &exact, &[6; 32], None)?;
+        let approved = ledger.approved_repository_assignment(director, exact.assignment())?;
+        let scratch = ScratchRoot::open(&root.path().join("state"))?;
+        for size in [cap + 1, cap] {
+            let directory = scratch.create_for_program(RULES.program, false)?;
+            let execution =
+                ledger.begin_repository_execution(director, &approved, 123, &directory)?;
+            ledger.acknowledge_repository_staging(director, execution, &approved)?;
+            let bytes = vec![b'x'; size];
+            let outcome =
+                ledger.settle_repository_execution(execution, &exact, Some(&bytes), || true)?;
+            if size == cap {
+                assert!(outcome == Outcome::Completed);
+                assert_eq!(ledger.repository_artifact(execution)?.contents, bytes);
+                assert!(ledger.artifact(execution).is_err());
+            } else {
+                assert!(outcome == Outcome::Failed);
+                assert!(ledger.repository_artifact(execution).is_err());
+            }
+        }
         Ok(())
     }
 
