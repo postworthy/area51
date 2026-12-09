@@ -431,6 +431,17 @@ inference approval without touching the tool grant, use `area51 auth
 repository-inference-revoke STATE APPROVAL`. Revocation preserves the
 audit record and does not retract data already sent to the provider.
 
+Repository Clearance drafts without a budget retain the original 1 KiB
+projection. For a new exact line selection, add `"budget": {}` to opt into
+the scalable 32 KiB default, or `"budget": {"max_bytes": 65536}` to approve a
+different ceiling up to 256 KiB. The preview shows the actual bytes and
+the ceiling. The same 32-line selection, one-attempt receipt, expiry and
+cross-Cell restrictions apply. An oversized selection fails and is never
+truncated. This does not change existing approvals. On an existing catalog,
+retain a private backup and run `area51 init STATE` with the upgraded
+binary before using the new format. Older binaries do not open catalogs
+after this schema migration.
+
 Once the behavior-only artifact has passed the guest-only Clearance
 check, use `clearance implementation-hosted-preview` and
 `clearance implementation-hosted-approve` for a distinct fresh

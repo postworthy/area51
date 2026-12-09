@@ -14,6 +14,11 @@ use super::{
     with_verified_state,
 };
 
+// Debug-escaped text can be larger than the decoded projection. This
+// bound is for the review file only and never changes a payload budget.
+const MAX_CLEARANCE_REVIEW_BYTES: usize =
+    8 * area51::repository_clearance_receipt::MAX_SCALABLE_PAYLOAD_BYTES + MAX_INPUT_BYTES;
+
 pub(crate) fn encode_proposed_draft(value: &serde_json::Value) -> Result<Vec<u8>> {
     let mut bytes = serde_json::to_vec_pretty(value)?;
     bytes.push(b'\n');
@@ -31,7 +36,7 @@ pub(crate) fn review(state: &Path, draft: &Path, reviewed: Option<&Path>) -> Res
         serde_json::from_slice(&read_file(draft, MAX_INPUT_BYTES)?)
             .map_err(|_| "invalid repository Clearance draft")?;
     let reviewed = reviewed
-        .map(|path| read_file(path, MAX_INPUT_BYTES))
+        .map(|path| read_file(path, MAX_CLEARANCE_REVIEW_BYTES))
         .transpose()?;
     with_verified_state(state, reviewed.is_some(), |path, director| {
         if let Some(reviewed) = reviewed {
@@ -70,7 +75,7 @@ pub(crate) fn implementation_review(
     let clearance = execution_id(clearance)?;
     let assignment = assignment_id(assignment)?;
     let reviewed = exact
-        .map(|path| read_file(path, MAX_INPUT_BYTES))
+        .map(|path| read_file(path, MAX_CLEARANCE_REVIEW_BYTES))
         .transpose()?;
     with_verified_state(state, reviewed.is_some(), |path, director| {
         let ledger = if reviewed.is_some() {

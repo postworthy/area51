@@ -151,6 +151,100 @@ impl ClaudeToolReview {
     }
 }
 
+impl Ledger {
+    pub(crate) fn approve_claude_tool_release(&self, review: ClaudeToolReview) -> Result<()> {
+        review.validate()?;
+        let tx = rusqlite::Transaction::new_unchecked(&self.0, TransactionBehavior::Immediate)?;
+        tx.execute(
+            "INSERT INTO claude_tool_approvals(assignment,director,recipient,catalog,
+            tool,input_revision,input_sha256,projection_sha256,max_bytes,expires_at)
+            VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10) ON CONFLICT DO NOTHING",
+            params![
+                review.assignment,
+                review.director,
+                review.recipient,
+                review.catalog,
+                review.tool.key(),
+                review.input_revision,
+                review.input_sha256,
+                review.projection_sha256,
+                review.max_bytes,
+                review.expires_at
+            ],
+        )?;
+        review.require_current(&tx)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub(crate) fn revoke_claude_tool_release(
+        &self,
+        director: [u8; 16],
+        assignment: u32,
+    ) -> Result<()> {
+        let changed = self.0.execute(
+            "INSERT INTO claude_tool_revocations(assignment)
+            SELECT a.assignment FROM claude_tool_approvals a
+            JOIN director_ledger_origin origin ON origin.singleton=1
+            WHERE a.assignment=?1 AND a.director=?2 AND origin.director=a.director",
+            params![assignment, director],
+        )?;
+        if changed != 1 {
+            return Err("no Claude tool release for this Director and Assignment".into());
+        }
+        Ok(())
+    }
+
+    pub(crate) fn require_claude_tool_release(&self, review: ClaudeToolReview) -> Result<()> {
+        review.require_current(&self.0)
+    }
+
+    /// Reserve before the guest can add the checked bytes to model context.
+    /// A failed send spends the approval. Raw outputs never enter this table.
+    pub(crate) fn reserve_claude_tool_release(
+        &self,
+        review: ClaudeToolReview,
+        execution: i64,
+        activation: [u8; 16],
+        projection: &[u8],
+    ) -> Result<()> {
+        if projection.is_empty()
+            || projection.len() > review.max_bytes as usize
+            || (review.tool == BundledTool::Sha256
+                && (projection.len() != 64
+                    || !projection
+                        .iter()
+                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(b))))
+            || <[u8; 32]>::from(Sha256::digest(projection)) != review.projection_sha256
+        {
+            return Err("Claude tool result differs from the bounded reviewed projection".into());
+        }
+        let tx = rusqlite::Transaction::new_unchecked(&self.0, TransactionBehavior::Immediate)?;
+        review.require_current(&tx)?;
+        let changed = tx.execute("INSERT INTO claude_tool_disclosures(assignment,execution,activation,projection_bytes)
+            SELECT c.assignment,c.execution,tool.request,?6 FROM director_contractor_runs c
+            JOIN director_execution_runs run USING(execution)
+            JOIN director_claude_recipient_claims claim USING(assignment)
+            JOIN director_contractor_oci_mounts mount USING(execution)
+            JOIN hangar_environment_requests tool USING(assignment,execution)
+            WHERE c.assignment=?1 AND c.execution=?2 AND tool.request=?3
+              AND claim.review_digest=?4 AND mount.catalog_review=?5 AND tool.catalog_key=?7
+              AND tool.requester='worker' AND tool.state='applied' AND tool.approval='director'
+              AND tool.expires_at>unixepoch() AND run.outcome IS NULL
+              AND (run.effective_expires_at IS NULL OR run.effective_expires_at>unixepoch())
+              AND EXISTS(SELECT 1 FROM disclosures d WHERE d.execution=c.execution AND d.event='acknowledged')
+              AND NOT EXISTS(SELECT 1 FROM hangar_tool_revocations v WHERE v.request=tool.request)
+              AND NOT EXISTS(SELECT 1 FROM execution_revocations v WHERE v.execution=c.execution)
+            ON CONFLICT DO NOTHING",
+            params![review.assignment,execution,activation,review.recipient,review.catalog,u32::try_from(projection.len())?,review.tool.key()])?;
+        if changed != 1 {
+            return Err("Claude tool result has no unused exact active execution and grant".into());
+        }
+        tx.commit()?;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -479,100 +573,6 @@ mod tests {
                 0
             );
         }
-        Ok(())
-    }
-}
-
-impl Ledger {
-    pub(crate) fn approve_claude_tool_release(&self, review: ClaudeToolReview) -> Result<()> {
-        review.validate()?;
-        let tx = rusqlite::Transaction::new_unchecked(&self.0, TransactionBehavior::Immediate)?;
-        tx.execute(
-            "INSERT INTO claude_tool_approvals(assignment,director,recipient,catalog,
-            tool,input_revision,input_sha256,projection_sha256,max_bytes,expires_at)
-            VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10) ON CONFLICT DO NOTHING",
-            params![
-                review.assignment,
-                review.director,
-                review.recipient,
-                review.catalog,
-                review.tool.key(),
-                review.input_revision,
-                review.input_sha256,
-                review.projection_sha256,
-                review.max_bytes,
-                review.expires_at
-            ],
-        )?;
-        review.require_current(&tx)?;
-        tx.commit()?;
-        Ok(())
-    }
-
-    pub(crate) fn revoke_claude_tool_release(
-        &self,
-        director: [u8; 16],
-        assignment: u32,
-    ) -> Result<()> {
-        let changed = self.0.execute(
-            "INSERT INTO claude_tool_revocations(assignment)
-            SELECT a.assignment FROM claude_tool_approvals a
-            JOIN director_ledger_origin origin ON origin.singleton=1
-            WHERE a.assignment=?1 AND a.director=?2 AND origin.director=a.director",
-            params![assignment, director],
-        )?;
-        if changed != 1 {
-            return Err("no Claude tool release for this Director and Assignment".into());
-        }
-        Ok(())
-    }
-
-    pub(crate) fn require_claude_tool_release(&self, review: ClaudeToolReview) -> Result<()> {
-        review.require_current(&self.0)
-    }
-
-    /// Reserve before the guest can add the checked bytes to model context.
-    /// A failed send spends the approval. Raw outputs never enter this table.
-    pub(crate) fn reserve_claude_tool_release(
-        &self,
-        review: ClaudeToolReview,
-        execution: i64,
-        activation: [u8; 16],
-        projection: &[u8],
-    ) -> Result<()> {
-        if projection.is_empty()
-            || projection.len() > review.max_bytes as usize
-            || (review.tool == BundledTool::Sha256
-                && (projection.len() != 64
-                    || !projection
-                        .iter()
-                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(b))))
-            || <[u8; 32]>::from(Sha256::digest(projection)) != review.projection_sha256
-        {
-            return Err("Claude tool result differs from the bounded reviewed projection".into());
-        }
-        let tx = rusqlite::Transaction::new_unchecked(&self.0, TransactionBehavior::Immediate)?;
-        review.require_current(&tx)?;
-        let changed = tx.execute("INSERT INTO claude_tool_disclosures(assignment,execution,activation,projection_bytes)
-            SELECT c.assignment,c.execution,tool.request,?6 FROM director_contractor_runs c
-            JOIN director_execution_runs run USING(execution)
-            JOIN director_claude_recipient_claims claim USING(assignment)
-            JOIN director_contractor_oci_mounts mount USING(execution)
-            JOIN hangar_environment_requests tool USING(assignment,execution)
-            WHERE c.assignment=?1 AND c.execution=?2 AND tool.request=?3
-              AND claim.review_digest=?4 AND mount.catalog_review=?5 AND tool.catalog_key=?7
-              AND tool.requester='worker' AND tool.state='applied' AND tool.approval='director'
-              AND tool.expires_at>unixepoch() AND run.outcome IS NULL
-              AND (run.effective_expires_at IS NULL OR run.effective_expires_at>unixepoch())
-              AND EXISTS(SELECT 1 FROM disclosures d WHERE d.execution=c.execution AND d.event='acknowledged')
-              AND NOT EXISTS(SELECT 1 FROM hangar_tool_revocations v WHERE v.request=tool.request)
-              AND NOT EXISTS(SELECT 1 FROM execution_revocations v WHERE v.execution=c.execution)
-            ON CONFLICT DO NOTHING",
-            params![review.assignment,execution,activation,review.recipient,review.catalog,u32::try_from(projection.len())?,review.tool.key()])?;
-        if changed != 1 {
-            return Err("Claude tool result has no unused exact active execution and grant".into());
-        }
-        tx.commit()?;
         Ok(())
     }
 }

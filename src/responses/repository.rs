@@ -1008,6 +1008,15 @@ impl<'a> RepositoryResponses<'a> {
                     .ok_or_else(|| invalid("missing implementation context"))?,
             )?;
             if spec.hosted {
+                let recipient_bytes = self
+                    .capsule
+                    .model_disclosure_bytes()
+                    .unwrap_or(MODEL_INPUT_FILE_BYTES);
+                if spec.text.len() > recipient_bytes {
+                    return Err(invalid(
+                        "implementation spec exceeds this hosted recipient's approved context byte budget",
+                    ));
+                }
                 if self.capsule.patch_grant().is_some()
                     || self.capsule.opaque_input().is_some()
                     || self.environment_tool.is_some()

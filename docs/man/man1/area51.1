@@ -686,6 +686,11 @@ Preview the exact line range of an accepted repository artifact for
 a reviewed recipient.  The draft supplies \fBsource_execution\fP,
 \fBrecipient_assignment\fP, \fBfirst_line\fP, \fBline_count\fP,
 \fBpurpose\fP and \fBexpires_at\fP.
+Omit \fBbudget\fP for a legacy 1 KiB projection. Set \fB"budget": {}\fP
+for the scalable 32 KiB default, or set its \fBmax_bytes\fP explicitly
+up to 262144. The exact review binds the total bytes and ceiling.
+An oversized projection is denied, never truncated. Model release
+requires its own review and recipient budget.
 .TP
 .B "area51 clearance repository-approve STATE DRAFT REVIEWED-FILE"
 Record the exact repository Clearance and print its approval ID

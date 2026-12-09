@@ -82,7 +82,7 @@ CREATE TRIGGER director_ledger_origin_no_update BEFORE UPDATE ON director_ledger
     BEGIN SELECT RAISE(ABORT, 'Director ledger origin is immutable'); END;
 CREATE TRIGGER director_ledger_origin_no_delete BEFORE DELETE ON director_ledger_origin
     BEGIN SELECT RAISE(ABORT, 'Director ledger origin is immutable'); END;";
-const SCHEMA_VERSION: i64 = 94;
+const SCHEMA_VERSION: i64 = 95;
 
 fn stop_watch_error(phase: &'static str, error: io::Error) -> io::Error {
     use rusqlite::ErrorCode::{DatabaseBusy, DatabaseLocked};
@@ -922,6 +922,9 @@ impl Ledger {
             transaction.execute_batch(claude_tool::SCHEMA)?;
         } else if version < 94 {
             claude_tool::migrate_v93(&transaction)?;
+        }
+        if version < 95 {
+            repository_clearance::migrate_scalable(&transaction)?;
         }
         if version < SCHEMA_VERSION {
             transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;

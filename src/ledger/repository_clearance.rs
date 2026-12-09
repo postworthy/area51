@@ -2,7 +2,9 @@
 
 use std::fmt::Write;
 
-use area51::repository_clearance_receipt::MAX_PAYLOAD_BYTES;
+use area51::repository_clearance_receipt::{
+    DEFAULT_SCALABLE_PAYLOAD_BYTES, Encoding, MAX_PAYLOAD_BYTES, MAX_SCALABLE_PAYLOAD_BYTES,
+};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -80,6 +82,37 @@ CREATE VIEW execution_cell_restrictions AS
     JOIN artifact_cell_restrictions AS scope ON scope.execution = review.source_execution;
 ";
 
+/// A NULL ceiling is the historical v1 format, not a configurable default.
+pub(super) fn migrate_scalable(transaction: &Transaction<'_>) -> Result<()> {
+    let exists: bool = transaction.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('repository_clearance_reviews')
+            WHERE name = 'scalable_max_bytes')",
+        [],
+        |row| row.get(0),
+    )?;
+    if !exists {
+        transaction.execute_batch(&format!(
+            "ALTER TABLE repository_clearance_reviews ADD COLUMN scalable_max_bytes INTEGER
+             CHECK(scalable_max_bytes BETWEEN 1 AND {MAX_SCALABLE_PAYLOAD_BYTES});"
+        ))?;
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub(crate) struct ScalableBudget {
+    max_bytes: usize,
+}
+
+impl Default for ScalableBudget {
+    fn default() -> Self {
+        Self {
+            max_bytes: DEFAULT_SCALABLE_PAYLOAD_BYTES,
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct RepositoryClearanceDraft {
@@ -89,6 +122,7 @@ pub(crate) struct RepositoryClearanceDraft {
     pub(crate) line_count: u32,
     pub(crate) purpose: String,
     pub(crate) expires_at: i64,
+    pub(crate) budget: Option<ScalableBudget>,
 }
 
 impl RepositoryClearanceDraft {
@@ -108,7 +142,20 @@ impl RepositoryClearanceDraft {
         {
             return Err("invalid repository Clearance purpose".into());
         }
+        self.byte_ceiling()?;
         validate_line_range(self.first_line, self.line_count)
+    }
+
+    fn byte_ceiling(&self) -> Result<usize> {
+        self.budget.map_or(Ok(MAX_PAYLOAD_BYTES), |budget| {
+            if (1..=MAX_SCALABLE_PAYLOAD_BYTES).contains(&budget.max_bytes) {
+                Ok(budget.max_bytes)
+            } else {
+                Err(format!(
+                    "scalable repository Clearance budget must be between 1 and {MAX_SCALABLE_PAYLOAD_BYTES} bytes"
+                ).into())
+            }
+        })
     }
 }
 
@@ -116,6 +163,7 @@ pub(crate) struct RepositoryClearanceAttempt {
     approval: i64,
     recipient_execution: i64,
     payload: Vec<u8>,
+    pub(crate) encoding: Encoding,
 }
 
 impl RepositoryClearanceAttempt {
@@ -125,6 +173,7 @@ impl RepositoryClearanceAttempt {
 }
 
 struct Prepared {
+    encoding: Encoding,
     review: String,
     source_digest: [u8; 32],
     payload: Vec<u8>,
@@ -189,8 +238,8 @@ impl Ledger {
         tx.execute(
             "INSERT INTO repository_clearance_reviews (
                  source_execution, source_digest, recipient_assignment, director, policy,
-                 first_line, line_count, purpose, expires_at, review_digest)
-             SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10
+                 first_line, line_count, purpose, expires_at, review_digest, scalable_max_bytes)
+             SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11
              FROM repository_assignment_approvals AS recipient
              WHERE recipient.assignment = ?3 AND ?9 > unixepoch()
                  AND (recipient.expires_at IS NULL OR recipient.expires_at > unixepoch())
@@ -205,7 +254,8 @@ impl Ledger {
                 draft.line_count,
                 draft.purpose,
                 draft.expires_at,
-                digest
+                digest,
+                draft.budget.map(|budget| budget.max_bytes as u32),
             ],
         )?;
         let id = tx.query_row(
@@ -252,6 +302,7 @@ impl Ledger {
             approval,
             recipient_execution,
             payload: prepared.payload,
+            encoding: prepared.encoding,
         })
     }
 
@@ -391,6 +442,14 @@ fn prepare(
         );
     }
 
+    let revoked: bool = connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM execution_revocations WHERE execution = ?1)",
+        [draft.source_execution],
+        |row| row.get(0),
+    )?;
+    if revoked {
+        return Err("repository Clearance source execution was revoked".into());
+    }
     let source = read_repository_artifact(connection, draft.source_execution)?;
     let scope: Scope<String> = connection.query_row(
         "SELECT program, cell FROM execution_cells WHERE execution = ?1",
@@ -416,11 +475,24 @@ fn prepare(
     {
         return Err("repository Clearance would exceed the reviewed Cell exposure limit".into());
     }
-    let payload = select_lines(&source.contents, draft.first_line, draft.line_count)?;
+    let limit = draft.byte_ceiling()?;
+    let payload = select_lines(&source.contents, draft.first_line, draft.line_count, limit)?;
+    let (version, budget_line, encoding) = if draft.budget.is_some() {
+        (
+            2,
+            format!(
+                "Payload bytes {} | approved byte ceiling {limit}\n",
+                payload.len()
+            ),
+            Encoding::Scalable,
+        )
+    } else {
+        (1, String::new(), Encoding::Legacy)
+    };
     let capsule_digest = Sha256::digest(recipient.capsule.encode()?);
     let output = source.capsule.output();
     let mut review = format!(
-        "AREA51 repository Clearance review v1\nDirector {}\nPolicy {POLICY} | one attempt | {MAX_CELLS} distinct Cells per lineage\nProgram {:?}\nSource execution {} | Assignment {} | Cell {:?} | {} revision {}\nSource SHA-256 {}\nRecipient Assignment {} | Cell {:?}\nRecipient review SHA-256 {}\nRecipient capsule SHA-256 {}\nPurpose {:?}\nExpires at Unix time {}\nLines {} + {}\nPayload SHA-256 {}\nExact payload {:?}\nGrant: one delivery to the reviewed repository guest only. No inference recipient authority.\n",
+        "AREA51 repository Clearance review v{version}\nDirector {}\nPolicy {POLICY} | one attempt | {MAX_CELLS} distinct Cells per lineage\nProgram {:?}\nSource execution {} | Assignment {} | Cell {:?} | {} revision {}\nSource SHA-256 {}\nRecipient Assignment {} | Cell {:?}\nRecipient review SHA-256 {}\nRecipient capsule SHA-256 {}\nPurpose {:?}\nExpires at Unix time {}\nLines {} + {}\n{budget_line}Payload SHA-256 {}\nExact payload {:?}\nGrant: one delivery to the reviewed repository guest only. No inference recipient authority.\n",
         digest_hex(&director),
         scope.program,
         source.execution,
@@ -455,6 +527,7 @@ fn prepare(
         )?;
     }
     Ok(Prepared {
+        encoding,
         review,
         source_digest: source.digest,
         payload: payload.as_bytes().to_vec(),
@@ -468,7 +541,7 @@ fn validate_line_range(first: u32, count: u32) -> Result<()> {
     Ok(())
 }
 
-fn select_lines(bytes: &[u8], first: u32, count: u32) -> Result<&str> {
+fn select_lines(bytes: &[u8], first: u32, count: u32, limit: usize) -> Result<&str> {
     validate_line_range(first, count)?;
     let contents = std::str::from_utf8(bytes)?;
     let mut offset = 0;
@@ -486,17 +559,25 @@ fn select_lines(bytes: &[u8], first: u32, count: u32) -> Result<&str> {
             .ok_or("repository Clearance ends after the artifact")?
             .len();
     }
-    if !(1..=MAX_PAYLOAD_BYTES).contains(&(end - offset)) {
-        return Err("repository Clearance projection exceeds its byte bound".into());
+    let payload = &contents[offset..end];
+    if payload.contains('\0') {
+        return Err("repository Clearance projection contains NUL".into());
     }
-    Ok(&contents[offset..end])
+    if !(1..=limit).contains(&payload.len()) {
+        return Err(format!(
+            "repository Clearance projection is {} bytes and exceeds its {limit}-byte budget",
+            payload.len()
+        )
+        .into());
+    }
+    Ok(payload)
 }
 
 fn load_review(connection: &Connection, director: [u8; 16], approval: i64) -> Result<Stored> {
     connection
         .query_row(
             "SELECT source_execution, source_digest, recipient_assignment, first_line, line_count,
-                purpose, expires_at, review_digest FROM repository_clearance_reviews
+                purpose, expires_at, review_digest, scalable_max_bytes FROM repository_clearance_reviews
          WHERE id = ?1 AND director = ?2 AND policy = ?3 AND expires_at > unixepoch()",
             params![approval, director, POLICY],
             |row| {
@@ -508,6 +589,7 @@ fn load_review(connection: &Connection, director: [u8; 16], approval: i64) -> Re
                         line_count: row.get(4)?,
                         purpose: row.get(5)?,
                         expires_at: row.get(6)?,
+                        budget: row.get::<_, Option<u32>>(8)?.map(|max_bytes| ScalableBudget { max_bytes: max_bytes as usize }),
                     },
                     source_digest: row.get(1)?,
                     review_digest: row.get(7)?,
@@ -619,7 +701,7 @@ fn pending_attempt(
            AND (run.effective_expires_at IS NULL OR run.effective_expires_at > unixepoch()))",
         params![attempt.approval, attempt.recipient_execution, digest], |row| row.get(0),
     )?;
-    if !pending || prepared.payload != attempt.payload {
+    if !pending || prepared.payload != attempt.payload || prepared.encoding != attempt.encoding {
         return Err("repository Clearance has no exact pending receipt".into());
     }
     Ok(digest)
@@ -1048,6 +1130,10 @@ mod tests {
         }
 
         fn complete_source(&mut self) -> Result<i64> {
+            self.complete_with(SOURCE)
+        }
+
+        fn complete_with(&mut self, contents: &[u8]) -> Result<i64> {
             let source = self.approve(
                 1,
                 Scope {
@@ -1059,7 +1145,7 @@ mod tests {
             let outcome = self.ledger.settle_repository_execution(
                 execution,
                 &source,
-                Some(SOURCE),
+                Some(contents),
                 || true,
             )?;
             assert!(outcome == super::super::assignment::Outcome::Completed);
@@ -1082,8 +1168,153 @@ mod tests {
                 line_count: 1,
                 purpose: "Release the exact clue to the selected recipient".into(),
                 expires_at,
+                budget: None,
             })
         }
+    }
+
+    #[test]
+    fn scalable_repository_clearance_binds_budget_and_preserves_exact_bytes() -> Result<()> {
+        let mut f = Fixture::new()?;
+        let body = "exact text Ω ".repeat(260) + "\n";
+        let source = f.complete_with(body.as_bytes())?;
+        let target = Scope {
+            program: PROGRAM,
+            cell: "Puzzles",
+        };
+        f.approve(2, target)?;
+        let mut draft = f.draft(source, 2)?;
+        draft.first_line = 1;
+        assert!(
+            f.ledger
+                .preview_repository_clearance(f.director, &draft)
+                .is_err()
+        );
+        draft.budget = Some(ScalableBudget::default());
+        let review = f.ledger.preview_repository_clearance(f.director, &draft)?;
+        assert!(review.starts_with("AREA51 repository Clearance review v2\n"));
+        assert!(review.contains(&format!(
+            "Payload bytes {} | approved byte ceiling 32768",
+            body.len()
+        )));
+        draft.budget = Some(ScalableBudget { max_bytes: 4096 });
+        assert!(
+            f.ledger
+                .approve_repository_clearance(f.director, &draft, review.as_bytes())
+                .is_err()
+        );
+        draft.budget = Some(ScalableBudget {
+            max_bytes: body.len() - 1,
+        });
+        assert!(
+            f.ledger
+                .preview_repository_clearance(f.director, &draft)
+                .is_err()
+        );
+        draft.budget = Some(ScalableBudget {
+            max_bytes: MAX_SCALABLE_PAYLOAD_BYTES + 1,
+        });
+        assert!(
+            f.ledger
+                .preview_repository_clearance(f.director, &draft)
+                .is_err()
+        );
+        draft.budget = Some(ScalableBudget::default());
+        let approval =
+            f.ledger
+                .approve_repository_clearance(f.director, &draft, review.as_bytes())?;
+        // Reload from the catalog instead of relying on the original draft.
+        let execution = f.start(2, true)?;
+        let attempt = f
+            .ledger
+            .reserve_repository_clearance(f.director, approval, execution)?;
+        assert_eq!(attempt.encoding, Encoding::Scalable);
+        assert_eq!(attempt.payload(), body.as_bytes());
+        assert!(
+            f.ledger
+                .acknowledge_repository_clearance(f.director, &attempt, &body.as_bytes()[..1024])
+                .is_err()
+        );
+        f.ledger
+            .acknowledge_repository_clearance(f.director, &attempt, body.as_bytes())?;
+        assert!(
+            f.ledger
+                .reserve_repository_clearance(f.director, approval, execution)
+                .is_err()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn scalable_migration_keeps_a_legacy_approval_byte_exact() -> Result<()> {
+        let mut f = Fixture::new()?;
+        let source = f.complete_source()?;
+        f.approve(
+            2,
+            Scope {
+                program: PROGRAM,
+                cell: "Puzzles",
+            },
+        )?;
+        let draft = f.draft(source, 2)?;
+        let review = f.ledger.preview_repository_clearance(f.director, &draft)?;
+        let approval =
+            f.ledger
+                .approve_repository_clearance(f.director, &draft, review.as_bytes())?;
+        f.ledger.0.execute_batch(
+            "ALTER TABLE repository_clearance_reviews DROP COLUMN scalable_max_bytes;
+             PRAGMA user_version = 94;",
+        )?;
+        f.ledger = Ledger::create_or_open(&f.state)?;
+        assert_eq!(
+            f.ledger.preview_repository_clearance(f.director, &draft)?,
+            review
+        );
+        f.ledger
+            .preflight_repository_clearance(f.director, approval, 2)?;
+        let recipient = f.start(2, true)?;
+        let attempt = f
+            .ledger
+            .reserve_repository_clearance(f.director, approval, recipient)?;
+        assert_eq!(attempt.encoding, Encoding::Legacy);
+        assert_eq!(attempt.payload(), CLUE);
+        Ok(())
+    }
+
+    #[test]
+    fn scalable_repository_clearance_denies_expiry_and_revoked_source() -> Result<()> {
+        let mut f = Fixture::new()?;
+        let body = "scoped ".repeat(310) + "\n";
+        let source = f.complete_with(body.as_bytes())?;
+        f.approve(
+            2,
+            Scope {
+                program: PROGRAM,
+                cell: "Puzzles",
+            },
+        )?;
+        let mut draft = f.draft(source, 2)?;
+        draft.first_line = 1;
+        draft.budget = Some(ScalableBudget::default());
+        let expires = draft.expires_at;
+        draft.expires_at = 1;
+        assert!(
+            f.ledger
+                .preview_repository_clearance(f.director, &draft)
+                .is_err()
+        );
+        draft.expires_at = expires;
+        let review = f.ledger.preview_repository_clearance(f.director, &draft)?;
+        let approved =
+            f.ledger
+                .approve_repository_clearance(f.director, &draft, review.as_bytes())?;
+        f.ledger.revoke_execution_tree(source)?;
+        assert!(
+            f.ledger
+                .preflight_repository_clearance(f.director, approved, 2)
+                .is_err()
+        );
+        Ok(())
     }
 
     #[test]
@@ -1369,9 +1600,9 @@ mod tests {
         }
         let draft = f.draft(source, 4)?;
         for (first, count) in [(0, 1), (2, 0), (2, 33), (4, 1), (3, 2)] {
-            assert!(select_lines(SOURCE, first, count).is_err());
+            assert!(select_lines(SOURCE, first, count, MAX_PAYLOAD_BYTES).is_err());
         }
-        assert!(select_lines(&vec![b'a'; MAX_PAYLOAD_BYTES + 1], 1, 1).is_err());
+        assert!(select_lines(&vec![b'a'; MAX_PAYLOAD_BYTES + 1], 1, 1, MAX_PAYLOAD_BYTES).is_err());
         let review = f.ledger.preview_repository_clearance(f.director, &draft)?;
         let approval =
             f.ledger

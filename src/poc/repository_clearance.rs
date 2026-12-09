@@ -99,7 +99,13 @@ pub(crate) fn run(
             let attempt = ledger.reserve_repository_clearance(director, approval, execution)?;
             ledger.require_repository_clearance_current(director, &attempt)?;
             delivery.require_current()?;
-            let receipt = wire::exchange(broker, approval, execution, attempt.payload())?;
+            let receipt = wire::exchange(
+                broker,
+                attempt.encoding,
+                approval,
+                execution,
+                attempt.payload(),
+            )?;
             delivery.require_current()?;
             ledger.acknowledge_repository_clearance(director, &attempt, &receipt)?;
             drop(delivery);

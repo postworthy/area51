@@ -73,6 +73,35 @@ The continuation rejected an altered result in focused tests. These
 tests do not qualify general tool installation, an OCI runtime root,
 account continuity or checkpoint resume.
 
+## Scalable repository Clearance
+
+The legacy repository Clearance review and 1 KiB receipt encoding are
+retained. A scalable review binds the Director-selected ceiling and exact
+projected bytes before provisioning. The v2 stream rejects oversized
+lengths before reading the payload and requires the exact echoed bytes
+from the selected execution. Focused tests exercised a complete 256 KiB
+echo, a legacy-format receipt offered to v2, crossed identities, changed
+or truncated receipts, changed budget approvals, expiry, replay, and a
+revoked source. A schema migration test preserved a saved legacy review
+and verified that its delivery still used the legacy encoding.
+
+An installed Linux KVM replay migrated a synthetic catalog, denied the
+2,931-byte projection under the legacy and explicitly undersized limits,
+and denied changed-ceiling approval and replay. A fresh guest acknowledged
+all 2,931 bytes. The separate approved OpenAI recipient saw only the exact
+spec, the replacement brief and write-only output metadata. The rebuild
+matched 19 of 20 independent network fixtures. Its only mismatch was the
+status text and exit code for a redirect. It did not follow that redirect.
+A new Research run resolved the redirect range from the stripped binary's
+adjacent decompiler evidence, not from the acceptance fixture. The final
+installed Linux KVM run acknowledged all 2,959 revised spec bytes, used a
+fresh separately reviewed spec-only OpenAI recipient and matched all 20
+cases. No source, opaque object or raw analysis reached that rebuild.
+The ledger foreign-key check passed, and no worker sockets remained.
+Traffic remained within a private loopback namespace for the comparison,
+not an AREA51 worker egress grant. This does not qualify arbitrary egress,
+private workloads or protected deployment.
+
 ## Hosted Contractor tool-result evidence
 
 Installed Linux KVM with Codex 0.173.0 passed both the ordinary checksum
